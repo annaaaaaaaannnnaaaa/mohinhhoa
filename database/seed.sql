@@ -1,3 +1,5 @@
+INSERT INTO SETTINGS VALUES ('SeatHoldMinutes', '10');
+
 -- 1. USER_ACCOUNT 
 INSERT INTO USER_ACCOUNT (UserID, Email, PasswordHash, Role) VALUES
 ('U001', 'thuytrang@gmail.com', '32768:8:1$rPIlI28XhdGEBci8$263d99dd909a4b26af1b1dfe3e6909da0336e27f7f52a4d821362e5cb657c41c0adf6555b61ed20012d5c8aa15f060a49163b2203e8dd1c5a5bc04b6a1c81730', 'Customer'),

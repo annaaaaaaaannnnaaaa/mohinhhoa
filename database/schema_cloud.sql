@@ -123,7 +123,7 @@ CREATE TABLE SEAT_HOLD (
     CONSTRAINT CK_HOLD_Status CHECK (HoldStatus IN ('Active','Expired','Confirmed','Cancelled')),
     -- Thá»i gian giá»¯ khÃ´ng quÃ¡ 10 phÃºt
     CONSTRAINT CK_HOLD_Time CHECK (ExpiresAt > HeldAt
-                                   AND ExpiresAt <= HeldAt + INTERVAL 10 MINUTE),
+                                   AND ExpiresAt <= HeldAt + INTERVAL 30 MINUTE),
     CONSTRAINT UK_HOLD_OneActivePerSeat UNIQUE (ActiveSeat),
     INDEX IX_HOLD_Expire (HoldStatus, ExpiresAt)
 );
@@ -187,6 +187,11 @@ CREATE TABLE TICKET (
     CONSTRAINT CK_TICKET_Checkin CHECK (
         (CheckinStatus = 'CheckedIn' AND CheckinTime IS NOT NULL)
         OR (CheckinStatus = 'NotCheckedIn' AND CheckinTime IS NULL))
+);
+
+CREATE TABLE SETTINGS (
+    SettingKey   VARCHAR(50) PRIMARY KEY,
+    SettingValue VARCHAR(100) NOT NULL
 );
 
 -- =====================================================================

@@ -1357,6 +1357,57 @@ def protect_admin_api():
         if user.get("role") != "Administrator":
             return jsonify({"success": False, "message": "Forbidden"}), 403
 # ==============================================================
+# ===================== ADMIN: SETTINGS =====================
+
+MAX_HOLD_MINUTES = 30
+
+
+@app.route("/api/admin/settings", methods=["GET"])
+def get_settings():
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+    try:
+        cursor.execute(
+            "SELECT SettingValue FROM SETTINGS WHERE SettingKey = 'SeatHoldMinutes'"
+        )
+        row = cursor.fetchone()
+        return jsonify({"success": True, "data": {
+            "SeatHoldMinutes": int(row["SettingValue"]) if row else 10,
+            "MaxHoldMinutes": MAX_HOLD_MINUTES
+        }})
+    finally:
+        cursor.close()
+        connection.close()
+
+
+@app.route("/api/admin/settings", methods=["PUT"])
+def update_settings():
+    data = request.get_json(silent=True) or {}
+    try:
+        minutes = int(data.get("SeatHoldMinutes"))
+        if not 1 <= minutes <= MAX_HOLD_MINUTES:
+            raise ValueError
+    except (ValueError, TypeError):
+        return jsonify({
+            "success": False,
+            "message": f"SeatHoldMinutes must be between 1 and {MAX_HOLD_MINUTES}."
+        }), 400
+
+    connection = get_db_connection()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("""
+            INSERT INTO SETTINGS (SettingKey, SettingValue)
+            VALUES ('SeatHoldMinutes', %s)
+            ON DUPLICATE KEY UPDATE SettingValue = VALUES(SettingValue)
+        """, (str(minutes),))
+        connection.commit()
+        return jsonify({"success": True, "message": "Settings saved."})
+    finally:
+        cursor.close()
+        connection.close()
+# ===================== END ADMIN: SETTINGS =====================
+
 # ===================== ADMIN: OVERVIEW STATS =====================
 
 @app.route("/api/admin/overview/stats", methods=["GET"])
@@ -2064,17 +2115,24 @@ def hold_seat():
                 "message": "This seat is not available."
             }), 409
 
-        # 6. Create a new hold for 10 minutes
+        # 6. Create a new hold 
+        setting = timed_execute(
+            "6a. Get hold minutes",
+            "SELECT SettingValue FROM SETTINGS WHERE SettingKey = 'SeatHoldMinutes'",
+            fetchone=True
+        )
+        hold_minutes = int(setting["SettingValue"]) if setting else 10
+
         timed_execute(
-            "6. Insert seat hold",
+            "6b. Insert seat hold",
             """
             INSERT INTO SEAT_HOLD
                 (SeatID, CustomerID, HoldStatus, HeldAt, ExpiresAt)
             VALUES
                 (%s, %s, 'Active', NOW(),
-                 DATE_ADD(NOW(), INTERVAL 10 MINUTE))
+                 DATE_ADD(NOW(), INTERVAL %s MINUTE))
             """,
-            (seat_id, customer_id)
+            (seat_id, customer_id, hold_minutes)
         )
 
         hold_id = cursor.lastrowid
@@ -2118,7 +2176,7 @@ def hold_seat():
 
         return jsonify({
             "success": True,
-            "message": "Seat held successfully for 10 minutes.",
+            "message": f"Seat held successfully for {hold_minutes} minutes.",
             "data": {
                 "HoldID": hold_id,
                 "SeatID": seat_id,
