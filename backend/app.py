@@ -1,5 +1,6 @@
 import secrets
 import time
+from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 from flask import Flask, jsonify, request
@@ -1917,7 +1918,7 @@ def hold_seat():
     cursor = None
 
     try:
-        # Measure database connection time
+        # 1. Get DB connection
         connection_start = time.perf_counter()
         connection = get_db_connection()
 
@@ -1927,7 +1928,7 @@ def hold_seat():
             "seconds"
         )
 
-        # Start transaction
+        # 2. Start transaction
         transaction_start = time.perf_counter()
         connection.start_transaction()
 
@@ -1939,10 +1940,8 @@ def hold_seat():
 
         cursor = connection.cursor(dictionary=True)
 
-        # Helper function to measure each SQL query
         def timed_execute(label, sql, params=(), fetchone=False):
             start = time.perf_counter()
-
             cursor.execute(sql, params)
 
             print(
@@ -1963,28 +1962,44 @@ def hold_seat():
 
                 return result
 
-        # 1. Get CustomerID
-        customer = timed_execute(
-            "1. Get CustomerID",
-            "SELECT CustomerID FROM CUSTOMER WHERE UserID = %s",
+        # 3. Get CustomerID + SeatHoldMinutes + DB time
+        # Combined into one query to reduce DB round trips.
+        customer_settings = timed_execute(
+            "1. Get customer/settings",
+            """
+            SELECT
+                c.CustomerID,
+                COALESCE(s.SettingValue, '10') AS SeatHoldMinutes,
+                NOW() AS DbNow
+            FROM CUSTOMER c
+            LEFT JOIN SETTINGS s
+                ON s.SettingKey = 'SeatHoldMinutes'
+            WHERE c.UserID = %s
+            """,
             (user["id"],),
             fetchone=True
         )
 
-        if not customer:
+        if not customer_settings:
             connection.rollback()
             return jsonify({
                 "success": False,
                 "message": "Customer account not found."
             }), 404
 
-        customer_id = customer["CustomerID"]
+        customer_id = customer_settings["CustomerID"]
+        hold_minutes = int(customer_settings["SeatHoldMinutes"])
+        db_now = customer_settings["DbNow"]
 
-        # 2. Lock the selected seat
+        # 4. Lock selected seat to prevent simultaneous holds
         seat = timed_execute(
             "2. Lock seat",
-            "SELECT SeatID, Status FROM SEAT "
-            "WHERE SeatID = %s FOR UPDATE",
+            """
+            SELECT SeatID, Status
+            FROM SEAT
+            WHERE SeatID = %s
+            FOR UPDATE
+            """,
             (seat_id,),
             fetchone=True
         )
@@ -1995,7 +2010,8 @@ def hold_seat():
                 "success": False,
                 "message": "Seat not found."
             }), 404
-        # 3. Expire old holds for the selected seat
+
+        # 5. Expire old active holds
         timed_execute(
             "3. Expire old holds",
             """
@@ -2008,7 +2024,7 @@ def hold_seat():
             (seat_id,)
         )
 
-        # 4. Check whether another valid hold exists
+        # 6. Check another active hold
         active_hold = timed_execute(
             "4. Check active hold",
             """
@@ -2030,7 +2046,7 @@ def hold_seat():
                 "message": "This seat is currently held."
             }), 409
 
-        # 5. Check whether this seat has an existing order
+        # 7. Check existing orders / tickets / payments
         order_info = timed_execute(
             "5. Check existing order",
             """
@@ -2064,7 +2080,7 @@ def hold_seat():
         has_pending = order_info["HasPendingPayment"] == 1
         has_order = order_info["TotalItems"] > 0
 
-        # A ticket or successful payment means the seat is sold
+        # Sold seat
         if has_ticket or has_success:
             timed_execute(
                 "5a. Restore sold seat",
@@ -2083,17 +2099,19 @@ def hold_seat():
                 "message": "This seat has already been sold."
             }), 409
 
-        # Do not release seats associated with an existing order.
-        # Pending payments need to be resolved separately.
+        # Existing order / pending payment
         if has_order or has_pending:
             connection.commit()
 
             return jsonify({
                 "success": False,
-                "message": "This seat is associated with an existing order and requires payment verification."
+                "message": (
+                    "This seat is associated with an existing order "
+                    "and requires payment verification."
+                )
             }), 409
 
-        # 6. Release an expired seat only when no order exists
+        # 8. Release expired seat
         if seat["Status"] == "Hold":
             timed_execute(
                 "6. Release expired seat",
@@ -2108,6 +2126,7 @@ def hold_seat():
 
             seat["Status"] = "Available"
 
+        # 9. Check seat availability
         if seat["Status"] != "Available":
             connection.rollback()
             return jsonify({
@@ -2115,42 +2134,35 @@ def hold_seat():
                 "message": "This seat is not available."
             }), 409
 
-        # 6. Create a new hold 
-        setting = timed_execute(
-            "6a. Get hold minutes",
-            "SELECT SettingValue FROM SETTINGS WHERE SettingKey = 'SeatHoldMinutes'",
-            fetchone=True
-        )
-        hold_minutes = int(setting["SettingValue"]) if setting else 10
+        # 10. Calculate expiry using DB time
+        expires_at = db_now + timedelta(minutes=hold_minutes)
 
+        # 11. Insert hold
         timed_execute(
-            "6b. Insert seat hold",
+            "7. Insert seat hold",
             """
             INSERT INTO SEAT_HOLD
                 (SeatID, CustomerID, HoldStatus, HeldAt, ExpiresAt)
             VALUES
-                (%s, %s, 'Active', NOW(),
-                 DATE_ADD(NOW(), INTERVAL %s MINUTE))
+                (%s, %s, 'Active', %s, %s)
             """,
-            (seat_id, customer_id, hold_minutes)
+            (seat_id, customer_id, db_now, expires_at)
         )
 
         hold_id = cursor.lastrowid
 
-        # 7. Update seat status
+        # 12. Update seat status
         timed_execute(
-            "7. Update seat status",
-            "UPDATE SEAT SET Status = 'Hold' WHERE SeatID = %s",
+            "8. Update seat status",
+            """
+            UPDATE SEAT
+            SET Status = 'Hold'
+            WHERE SeatID = %s
+            """,
             (seat_id,)
         )
 
-        # 8. Get expiration time
-        hold = timed_execute(
-            "8. Get expiration time",
-            "SELECT ExpiresAt FROM SEAT_HOLD WHERE HoldID = %s",
-            (hold_id,),
-            fetchone=True
-        )
+        # No extra SELECT needed to retrieve ExpiresAt
 
         print(
             "[SEAT HOLD] Before commit:",
@@ -2158,7 +2170,7 @@ def hold_seat():
             "seconds"
         )
 
-        # Measure commit time
+        # 13. Commit
         commit_start = time.perf_counter()
         connection.commit()
 
@@ -2180,7 +2192,7 @@ def hold_seat():
             "data": {
                 "HoldID": hold_id,
                 "SeatID": seat_id,
-                "ExpiresAt": hold["ExpiresAt"].isoformat(
+                "ExpiresAt": expires_at.isoformat(
                     sep=" ", timespec="seconds"
                 )
             }
@@ -2199,10 +2211,10 @@ def hold_seat():
 
     finally:
         if cursor:
-           cursor.close()
+            cursor.close()
 
         if connection:
-           connection.close()
+            connection.close()
 @app.route("/api/customer/seat-holds/<int:hold_id>", methods=["DELETE"])
 @roles_required("Customer")
 def release_seat(hold_id):
