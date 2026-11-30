@@ -58,6 +58,7 @@ function drawMap() {
 }
 
 const pendingSeats = new Set();
+const pendingSeatHolds = new Set();
 const seatStatusRequests = {};
 
 async function loadSeatStatuses(c) {
@@ -159,10 +160,11 @@ async function pick(c, z, sid) {
       return;
     }
 
-    if (S.items.length >= 6) {
-      toast('Maximum 6 tickets per order');
-      return;
-    }
+    if (S.items.length + pendingSeatHolds.size >= 6) {
+  toast('Maximum 6 tickets per order');
+  return;
+}
+pendingSeatHolds.add(key);
 
     // Gọi API giữ ghế trên TiDB Cloud
     const res = await fetch('/api/customer/seat-holds', {
@@ -179,37 +181,44 @@ async function pick(c, z, sid) {
     if (!res.ok || !json.success) {
       throw new Error(json.message || 'Unable to hold seat');
     }
-    dbSeatStatuses[c.code][seatId] = 'Hold';
+dbSeatStatuses[c.code][seatId] = 'Hold';
 
-    const expiresAt = Date.parse(
-      json.data.ExpiresAt.replace(' ', 'T') + 'Z'
-    );
+const expiresAt = Date.parse(
+  json.data.ExpiresAt.replace(' ', 'T') + 'Z'
+);
 
-    S.items.push({
-  key: key,
-  seatId: seatId,
-  zone: z.k,
-      zl: z.label,
-      cls: z.cls,
-      row: sid[0],
-      n: Number(sid.slice(1)),
-      price: c.classes[z.cls].p,
-      holdId: json.data.HoldID,
-      expiresAt: expiresAt
-    });
+// Đọc selection MỚI NHẤT sau khi API trả về
+const latest = sel();
 
-    S.end = Math.min(
-      ...S.items.map(x => x.expiresAt).filter(Boolean)
-    );
+// Tránh ghi đè selection nếu ghế đã được thêm trước đó
+if (!latest.items.some(x => x.key === key)) {
+  latest.items.push({
+    key: key,
+    seatId: seatId,
+    zone: z.k,
+    zl: z.label,
+    cls: z.cls,
+    row: sid[0],
+    n: Number(sid.slice(1)),
+    price: c.classes[z.cls].p,
+    holdId: json.data.HoldID,
+    expiresAt: expiresAt
+  });
+}
 
-    W(SS, 'enc_sel', S);
-    drawMap();
+latest.end = Math.min(
+  ...latest.items.map(x => x.expiresAt).filter(Boolean)
+);
+
+W(SS, 'enc_sel', latest);
+drawMap();
 
   } catch (error) {
     toast(error.message);
   } finally {
-    pendingSeats.delete(key);
-  }
+  pendingSeats.delete(key);
+  pendingSeatHolds.delete(key);
+}
 }
 
 function drawBook() {
