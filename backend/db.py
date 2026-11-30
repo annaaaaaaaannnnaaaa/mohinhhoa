@@ -37,7 +37,7 @@ def get_db_connection():
 
                 _connection_pool = pooling.MySQLConnectionPool(
                     pool_name="encore_pool",
-                    pool_size=10,
+                    pool_size=3,
                     pool_reset_session=True,
                     **config
                 )
