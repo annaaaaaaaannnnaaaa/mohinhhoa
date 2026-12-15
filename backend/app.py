@@ -1345,6 +1345,182 @@ def login():
 
     user = {"id": row["UserID"], "email": row["Email"], "role": row["Role"]}
     return jsonify({"success": True, "user": user, "token": serializer.dumps(user)})
+
+# ===================== EMAIL OTP AUTH =====================
+import hashlib
+import hmac
+import re
+import smtplib
+from email.message import EmailMessage
+from datetime import datetime, timedelta
+from werkzeug.security import generate_password_hash
+
+OTP_TTL_MINUTES = 5
+OTP_RESEND_SECONDS = 60
+OTP_MAX_SENDS_PER_HOUR = 5
+OTP_MAX_ATTEMPTS = 5
+
+def _send_otp_email(to_email, code, purpose):
+    host = os.getenv("SMTP_HOST", "smtp.gmail.com")
+    port = int(os.getenv("SMTP_PORT", "587"))
+    username = os.getenv("SMTP_USER", "")
+    password = os.getenv("SMTP_PASSWORD", "")
+    sender = os.getenv("SMTP_FROM") or username
+    use_tls = os.getenv("SMTP_USE_TLS", "true").lower() == "true"
+    if not all([host, username, password, sender]):
+        raise RuntimeError("SMTP is not configured. Check SMTP_HOST, SMTP_USER, SMTP_PASSWORD and SMTP_FROM.")
+    subject = "Encore - Email verification code" if purpose == "register" else "Encore - Password reset code"
+    action = "verify your Encore account" if purpose == "register" else "reset your Encore password"
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = sender
+    msg["To"] = to_email
+    msg.set_content(f"Your Encore verification code is: {code}\n\nUse this code to {action}. It expires in {OTP_TTL_MINUTES} minutes. If you did not request this, ignore this email.")
+    if use_tls:
+        with smtplib.SMTP(host, port, timeout=20) as server:
+            server.ehlo()
+            server.starttls()
+            server.ehlo()
+            server.login(username, password)
+            server.send_message(msg)
+    else:
+        with smtplib.SMTP_SSL(host, port, timeout=20) as server:
+            server.login(username, password)
+            server.send_message(msg)
+
+def _otp_digest(code):
+    return hashlib.sha256(code.encode("utf-8")).hexdigest()
+
+def _send_auth_otp(email, purpose, full_name=None, phone=None, password_hash=None):
+    email = email.strip().lower()
+    if not re.match(r"^[^\s@]+@[^\s@]+\.[^\s@]+$", email):
+        return {"success": False, "message": "Please enter a valid email address."}, 400
+    conn = None
+    cur = None
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor(dictionary=True)
+        if purpose == "register":
+            cur.execute("SELECT UserID FROM USER_ACCOUNT WHERE Email=%s LIMIT 1", (email,))
+            if cur.fetchone():
+                return {"success": False, "message": "This email is already registered."}, 409
+        else:
+            cur.execute("SELECT UserID FROM USER_ACCOUNT WHERE Email=%s LIMIT 1", (email,))
+            if not cur.fetchone():
+                return {"success": True, "message": "If the account exists, a reset code has been sent."}, 200
+        cur.execute("SELECT LastSentAt, SendCount, WindowStartedAt FROM AUTH_OTP WHERE Email=%s AND Purpose=%s", (email, purpose))
+        previous = cur.fetchone()
+        now = datetime.utcnow()
+        if previous:
+            if now - previous["LastSentAt"] < timedelta(seconds=OTP_RESEND_SECONDS):
+                return {"success": False, "message": "Please wait 60 seconds before requesting another code."}, 429
+            if now - previous["WindowStartedAt"] < timedelta(hours=1) and previous["SendCount"] >= OTP_MAX_SENDS_PER_HOUR:
+                return {"success": False, "message": "Too many codes requested. Try again in an hour."}, 429
+        code = f"{secrets.randbelow(1000000):06d}"
+        _send_otp_email(email, code, purpose)
+        window_started = previous["WindowStartedAt"] if previous and now - previous["WindowStartedAt"] < timedelta(hours=1) else now
+        send_count = (previous["SendCount"] + 1) if previous and window_started == previous["WindowStartedAt"] else 1
+        cur.execute("""INSERT INTO AUTH_OTP
+            (Email, Purpose, OTPHash, FullName, PhoneNumber, PasswordHash, ExpiresAt, Attempts, SendCount, WindowStartedAt, LastSentAt)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,0,%s,%s,%s)
+            ON DUPLICATE KEY UPDATE OTPHash=VALUES(OTPHash), FullName=VALUES(FullName), PhoneNumber=VALUES(PhoneNumber), PasswordHash=VALUES(PasswordHash), ExpiresAt=VALUES(ExpiresAt), Attempts=0, SendCount=VALUES(SendCount), WindowStartedAt=VALUES(WindowStartedAt), LastSentAt=VALUES(LastSentAt)""",
+            (email, purpose, _otp_digest(code), full_name, phone, password_hash, now + timedelta(minutes=OTP_TTL_MINUTES), send_count, window_started, now))
+        conn.commit()
+        return {"success": True, "message": "Verification code sent. Please check your email."}, 200
+    except Exception:
+        if conn:
+            conn.rollback()
+        app.logger.exception("OTP send failed")
+        return {"success": False, "message": "Unable to send the verification email. Check SMTP settings and try again."}, 500
+    finally:
+        if cur: cur.close()
+        if conn and conn.is_connected(): conn.close()
+
+@app.route("/api/auth/register/send-otp", methods=["POST"])
+def register_send_otp():
+    body = request.get_json(silent=True) or {}
+    name = (body.get("fullName") or "").strip()
+    email = (body.get("email") or "").strip().lower()
+    phone = re.sub(r"\s+", "", body.get("phone") or "")
+    password = body.get("password") or ""
+    if not name or len(name) > 50 or not re.fullmatch(r"0\d{9}", phone) or len(password) < 8:
+        return jsonify({"success": False, "message": "Enter your name, a valid 10-digit phone number and a password of at least 8 characters."}), 400
+    result, status = _send_auth_otp(email, "register", name, phone, generate_password_hash(password))
+    return jsonify(result), status
+
+@app.route("/api/auth/register/verify-otp", methods=["POST"])
+def register_verify_otp():
+    body = request.get_json(silent=True) or {}
+    email = (body.get("email") or "").strip().lower()
+    code = (body.get("code") or "").strip()
+    if not re.fullmatch(r"\d{6}", code):
+        return jsonify({"success": False, "message": "Enter the 6-digit verification code."}), 400
+    conn = None; cur = None
+    try:
+        conn = get_db_connection(); cur = conn.cursor(dictionary=True)
+        conn.start_transaction()
+        cur.execute("SELECT * FROM AUTH_OTP WHERE Email=%s AND Purpose='register' FOR UPDATE", (email,))
+        otp = cur.fetchone(); now = datetime.utcnow()
+        if not otp or otp["ExpiresAt"] < now:
+            conn.rollback(); return jsonify({"success": False, "message": "Code expired. Request a new one."}), 400
+        if otp["Attempts"] >= OTP_MAX_ATTEMPTS:
+            conn.rollback(); return jsonify({"success": False, "message": "Too many incorrect attempts. Request a new code."}), 429
+        if not hmac.compare_digest(otp["OTPHash"], _otp_digest(code)):
+            cur.execute("UPDATE AUTH_OTP SET Attempts=Attempts+1 WHERE Email=%s AND Purpose='register'", (email,)); conn.commit()
+            return jsonify({"success": False, "message": "Incorrect verification code."}), 400
+        cur.execute("SELECT UserID FROM USER_ACCOUNT WHERE Email=%s LIMIT 1", (email,))
+        if cur.fetchone():
+            conn.rollback(); return jsonify({"success": False, "message": "This email is already registered."}), 409
+        user_id = "U" + secrets.token_hex(8).upper()[:19]
+        customer_id = "C" + secrets.token_hex(8).upper()[:19]
+        cur.execute("INSERT INTO USER_ACCOUNT (UserID, Email, PasswordHash, Role) VALUES (%s,%s,%s,'Customer')", (user_id, email, otp["PasswordHash"]))
+        cur.execute("INSERT INTO CUSTOMER (CustomerID, UserID, FullName, PhoneNumber) VALUES (%s,%s,%s,%s)", (customer_id, user_id, otp["FullName"], otp["PhoneNumber"]))
+        cur.execute("DELETE FROM AUTH_OTP WHERE Email=%s AND Purpose='register'", (email,))
+        conn.commit()
+        return jsonify({"success": True, "message": "Account created. You can now log in."}), 201
+    except Exception:
+        if conn: conn.rollback()
+        app.logger.exception("Registration verification failed")
+        return jsonify({"success": False, "message": "Unable to create account. Please try again."}), 500
+    finally:
+        if cur: cur.close()
+        if conn and conn.is_connected(): conn.close()
+
+@app.route("/api/auth/password/send-otp", methods=["POST"])
+def password_send_otp():
+    body = request.get_json(silent=True) or {}
+    result, status = _send_auth_otp((body.get("email") or "").strip().lower(), "reset")
+    return jsonify(result), status
+
+@app.route("/api/auth/password/reset", methods=["POST"])
+def password_reset():
+    body = request.get_json(silent=True) or {}
+    email = (body.get("email") or "").strip().lower(); code = (body.get("code") or "").strip(); new_password = body.get("newPassword") or ""
+    if not re.fullmatch(r"\d{6}", code) or len(new_password) < 8:
+        return jsonify({"success": False, "message": "Enter a valid 6-digit code and a password of at least 8 characters."}), 400
+    conn = None; cur = None
+    try:
+        conn = get_db_connection(); cur = conn.cursor(dictionary=True); conn.start_transaction()
+        cur.execute("SELECT * FROM AUTH_OTP WHERE Email=%s AND Purpose='reset' FOR UPDATE", (email,)); otp = cur.fetchone()
+        if not otp or otp["ExpiresAt"] < datetime.utcnow():
+            conn.rollback(); return jsonify({"success": False, "message": "Code expired or not found. Request a new code."}), 400
+        if otp["Attempts"] >= OTP_MAX_ATTEMPTS:
+            conn.rollback(); return jsonify({"success": False, "message": "Too many incorrect attempts. Request a new code."}), 429
+        if not hmac.compare_digest(otp["OTPHash"], _otp_digest(code)):
+            cur.execute("UPDATE AUTH_OTP SET Attempts=Attempts+1 WHERE Email=%s AND Purpose='reset'", (email,)); conn.commit()
+            return jsonify({"success": False, "message": "Incorrect verification code."}), 400
+        cur.execute("UPDATE USER_ACCOUNT SET PasswordHash=%s WHERE Email=%s", (generate_password_hash(new_password), email))
+        cur.execute("DELETE FROM AUTH_OTP WHERE Email=%s AND Purpose='reset'", (email,)); conn.commit()
+        return jsonify({"success": True, "message": "Password updated. You can now log in."}), 200
+    except Exception:
+        if conn: conn.rollback()
+        app.logger.exception("Password reset failed")
+        return jsonify({"success": False, "message": "Unable to reset password. Please try again."}), 500
+    finally:
+        if cur: cur.close()
+        if conn and conn.is_connected(): conn.close()
+# ===========================================================
+
 # =================================================
 # ===================== BẢO VỆ ROUTE ADMIN =====================
 @app.before_request

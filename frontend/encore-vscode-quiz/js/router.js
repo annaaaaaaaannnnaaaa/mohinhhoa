@@ -17,7 +17,7 @@ function route() {
     return location.hash = '#/login'
   }
   try {
-    A.innerHTML = ({home, login, signup, queue, seats, checkout, success, tickets, help}[r] || home)(h[1], h[2]);
+    A.innerHTML = ({home, login, signup, forgot, queue, seats, checkout, success, tickets, help}[r] || home)(h[1], h[2]);
     window.scrollTo(0, 0);
     bind(r, h[1])
   } catch (e) {
@@ -66,18 +66,45 @@ function bind(r, id) {
       location.hash = n || '#/'
     }
   }
-  if (r == 'signup')$('#sf').onsubmit = e => {
-    e.preventDefault();
-    const f = e.target;
-    const em = f.e.value.trim().toLowerCase();
-    if (!f.n.value.trim() || !/^\S+@\S+\.\S+$/.test(em) || !/^0\d{9}$/.test(f.ph.value.replace(/\s/g, '')) || !f.p.value) return fail(t('inv'), 1);
-    if (f.p.value != f.p2.value) return fail(t('mis'), 1);
-    if (allUsers().some(x => x.email == em)) return fail(t('dup'), 1);
-    W(LS, 'enc_users', J(LS, 'enc_users', []).concat({email: em, name: f.n.value.trim(), phone: f.ph.value, role: 'Customer', pw: f.p.value}));
-    toast('Account created');
-    SS.setItem('enc_role', 'c');
-    location.hash = '#/login'
-  };
+  if (r == 'signup') {
+    let stage = 'details';
+    $('#sf').onsubmit = async e => {
+      e.preventDefault();
+      const f = e.target;
+      const em = f.e.value.trim().toLowerCase();
+      const phone = f.ph.value.replace(/\s/g, '');
+      if (!f.n.value.trim() || !/^\S+@\S+\.\S+$/.test(em) || !/^0\d{9}$/.test(phone) || f.p.value.length < 8) return fail('Check your name, email, phone number and password (minimum 8 characters).');
+      if (f.p.value !== f.p2.value) return fail(t('mis'));
+      const button = $('#signupSubmit'); button.disabled = true;
+      try {
+        if (stage === 'details') {
+          const result = await authPost('/api/auth/register/send-otp', {fullName:f.n.value.trim(), email:em, phone, password:f.p.value});
+          stage = 'verify'; $('#otpBox').style.display = 'block'; button.textContent = 'Verify email and create account';
+          toast(result.message);
+        } else {
+          const result = await authPost('/api/auth/register/verify-otp', {email:em, code:f.otp.value.trim()});
+          toast(result.message); SS.setItem('enc_role','c'); location.hash = '#/login';
+        }
+      } catch (err) { toast(err.message); }
+      finally { button.disabled = false; }
+    };
+  }
+  if (r == 'forgot') {
+    let stage = 'send';
+    $('#ff').onsubmit = async e => {
+      e.preventDefault(); const f=e.target; const email=f.e.value.trim().toLowerCase(); const button=$('#resetSubmit'); button.disabled=true;
+      try {
+        if (stage === 'send') {
+          const result=await authPost('/api/auth/password/send-otp',{email});
+          stage='reset'; $('#resetBox').style.display='block'; button.textContent='Update password'; toast(result.message);
+        } else {
+          const result=await authPost('/api/auth/password/reset',{email,code:f.otp.value.trim(),newPassword:f.p.value});
+          toast(result.message); location.hash='#/login';
+        }
+      } catch(err) { toast(err.message); }
+      finally { button.disabled=false; }
+    };
+  }
   if (r == 'queue') qrun(id);
   if (r == 'seats') stimer();
   if (r == 'checkout') ctimer(id);
