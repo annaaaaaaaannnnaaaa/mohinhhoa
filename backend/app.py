@@ -1537,6 +1537,9 @@ def _send_auth_otp(email, purpose, full_name=None, phone=None, password_hash=Non
 
         if conn and conn.is_connected():
             conn.close()
+            
+def _otp_digest(code):
+    return hashlib.sha256(str(code).encode("utf-8")).hexdigest()
 
 @app.route("/api/auth/register/send-otp", methods=["POST"])
 def register_send_otp():
