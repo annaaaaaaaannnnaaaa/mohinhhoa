@@ -1350,8 +1350,10 @@ def login():
 import hashlib
 import hmac
 import re
-import smtplib
-from email.message import EmailMessage
+import json
+import base64
+import urllib.request
+import urllib.error
 from datetime import datetime, timedelta
 from werkzeug.security import generate_password_hash
 
@@ -1360,33 +1362,47 @@ OTP_RESEND_SECONDS = 60
 OTP_MAX_SENDS_PER_HOUR = 5
 OTP_MAX_ATTEMPTS = 5
 
+
 def _send_otp_email(to_email, code, purpose):
-    host = os.getenv("SMTP_HOST", "smtp.gmail.com")
-    port = int(os.getenv("SMTP_PORT", "587"))
-    username = os.getenv("SMTP_USER", "")
-    password = os.getenv("SMTP_PASSWORD", "")
-    sender = os.getenv("SMTP_FROM") or username
-    use_tls = os.getenv("SMTP_USE_TLS", "true").lower() == "true"
-    if not all([host, username, password, sender]):
-        raise RuntimeError("SMTP is not configured. Check SMTP_HOST, SMTP_USER, SMTP_PASSWORD and SMTP_FROM.")
-    subject = "Encore - Email verification code" if purpose == "register" else "Encore - Password reset code"
-    action = "verify your Encore account" if purpose == "register" else "reset your Encore password"
-    msg = EmailMessage()
-    msg["Subject"] = subject
-    msg["From"] = sender
-    msg["To"] = to_email
-    msg.set_content(f"Your Encore verification code is: {code}\n\nUse this code to {action}. It expires in {OTP_TTL_MINUTES} minutes. If you did not request this, ignore this email.")
-    if use_tls:
-        with smtplib.SMTP(host, port, timeout=20) as server:
-            server.ehlo()
-            server.starttls()
-            server.ehlo()
-            server.login(username, password)
-            server.send_message(msg)
-    else:
-        with smtplib.SMTP_SSL(host, port, timeout=20) as server:
-            server.login(username, password)
-            server.send_message(msg)
+    """Send OTP through Resend API."""
+    import resend
+
+    api_key = os.getenv("RESEND_API_KEY", "").strip()
+    sender = os.getenv(
+        "RESEND_FROM_EMAIL", "onboarding@resend.dev"
+    ).strip()
+
+    if not api_key:
+        raise RuntimeError("RESEND_API_KEY is not configured.")
+
+    resend.api_key = api_key
+
+    subject = (
+        "Encore - Email verification code"
+        if purpose == "register"
+        else "Encore - Password reset code"
+    )
+
+    action = (
+        "verify your Encore account"
+        if purpose == "register"
+        else "reset your Encore password"
+    )
+
+    resend.Emails.send({
+        "from": sender,
+        "to": to_email,
+        "subject": subject,
+        "html": f"""
+            <h2>Encore</h2>
+            <p>Your verification code is:</p>
+            <h1>{code}</h1>
+            <p>Use this code to {action}.</p>
+            <p>This code expires in {OTP_TTL_MINUTES} minutes.</p>
+            <p>If you did not request this, please ignore this email.</p>
+        """
+    })
+
 
 def _otp_digest(code):
     return hashlib.sha256(code.encode("utf-8")).hexdigest()
@@ -1394,7 +1410,10 @@ def _otp_digest(code):
 def _send_auth_otp(email, purpose, full_name=None, phone=None, password_hash=None):
     email = email.strip().lower()
     if not re.match(r"^[^\s@]+@[^\s@]+\.[^\s@]+$", email):
-        return {"success": False, "message": "Please enter a valid email address."}, 400
+    return {
+        "success": False,
+        "message": "Please enter a valid email address."
+    }, 400
     conn = None
     cur = None
     try:
@@ -1427,11 +1446,14 @@ def _send_auth_otp(email, purpose, full_name=None, phone=None, password_hash=Non
             (email, purpose, _otp_digest(code), full_name, phone, password_hash, now + timedelta(minutes=OTP_TTL_MINUTES), send_count, window_started, now))
         conn.commit()
         return {"success": True, "message": "Verification code sent. Please check your email."}, 200
-    except Exception:
-        if conn:
-            conn.rollback()
-        app.logger.exception("OTP send failed")
-        return {"success": False, "message": "Unable to send the verification email. Check SMTP settings and try again."}, 500
+except Exception:
+    if conn:
+        conn.rollback()
+    app.logger.exception("OTP send failed")
+    return {
+        "success": False,
+        "message": "Unable to send verification email. Please check Resend API settings and sender address."
+    }, 500
     finally:
         if cur: cur.close()
         if conn and conn.is_connected(): conn.close()

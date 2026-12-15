@@ -64,3 +64,25 @@ Các API đã được kiểm thử bằng Postman trên môi trường local v�
 - Tạo mã QR cho vé.
 - Tích hợp Backend với Frontend và luồng thanh toán.
 - Triển khai hệ thống lên môi trường trực tuyến.
+## 7. Email registration and password reset
+
+The authentication API supports customer self-registration with email OTP verification and password reset with an email OTP.
+
+Before enabling these endpoints:
+
+1. Run `database/auth_schema.sql` once against the same database used by Encore. This creates the `AUTH_OTP` table.
+2. Set `SECRET_KEY` (at least 32 random characters) in the hosting provider's environment variables. Do not commit the real value.
+3. Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, and `SMTP_USE_TLS`. For Gmail, use an App Password rather than the normal account password. Port `587` with STARTTLS is the default example.
+4. Restart/redeploy the backend after changing environment variables.
+
+### Authentication endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/login` | Sign in with email and password |
+| POST | `/api/auth/register/request-otp` | Validate registration details and email a verification code |
+| POST | `/api/auth/register/verify-otp` | Verify the code and create USER_ACCOUNT + CUSTOMER in one transaction |
+| POST | `/api/auth/password/request-reset` | Send a reset code without revealing whether an email exists |
+| POST | `/api/auth/password/reset` | Verify the code and update the password |
+
+OTP codes expire after 5 minutes, are limited to 5 attempts, and resend is throttled (60 seconds; 5 sends per hour per email/purpose). Passwords are stored as Werkzeug password hashes, never plaintext.
