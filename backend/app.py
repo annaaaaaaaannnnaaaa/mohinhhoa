@@ -1404,59 +1404,139 @@ def _send_otp_email(to_email, code, purpose):
     })
 
 
-def _otp_digest(code):
-    return hashlib.sha256(code.encode("utf-8")).hexdigest()
 
 def _send_auth_otp(email, purpose, full_name=None, phone=None, password_hash=None):
     email = email.strip().lower()
+
     if not re.match(r"^[^\s@]+@[^\s@]+\.[^\s@]+$", email):
-    return {
-        "success": False,
-        "message": "Please enter a valid email address."
-    }, 400
+        return {
+            "success": False,
+            "message": "Please enter a valid email address."
+        }, 400
+
     conn = None
     cur = None
+
     try:
         conn = get_db_connection()
         cur = conn.cursor(dictionary=True)
+
         if purpose == "register":
-            cur.execute("SELECT UserID FROM USER_ACCOUNT WHERE Email=%s LIMIT 1", (email,))
+            cur.execute(
+                "SELECT UserID FROM USER_ACCOUNT WHERE Email=%s LIMIT 1",
+                (email,)
+            )
             if cur.fetchone():
-                return {"success": False, "message": "This email is already registered."}, 409
+                return {
+                    "success": False,
+                    "message": "This email is already registered."
+                }, 409
         else:
-            cur.execute("SELECT UserID FROM USER_ACCOUNT WHERE Email=%s LIMIT 1", (email,))
+            cur.execute(
+                "SELECT UserID FROM USER_ACCOUNT WHERE Email=%s LIMIT 1",
+                (email,)
+            )
             if not cur.fetchone():
-                return {"success": True, "message": "If the account exists, a reset code has been sent."}, 200
-        cur.execute("SELECT LastSentAt, SendCount, WindowStartedAt FROM AUTH_OTP WHERE Email=%s AND Purpose=%s", (email, purpose))
+                return {
+                    "success": True,
+                    "message": "If the account exists, a reset code has been sent."
+                }, 200
+
+        cur.execute(
+            """SELECT LastSentAt, SendCount, WindowStartedAt
+               FROM AUTH_OTP
+               WHERE Email=%s AND Purpose=%s""",
+            (email, purpose)
+        )
         previous = cur.fetchone()
+
         now = datetime.utcnow()
+
         if previous:
             if now - previous["LastSentAt"] < timedelta(seconds=OTP_RESEND_SECONDS):
-                return {"success": False, "message": "Please wait 60 seconds before requesting another code."}, 429
-            if now - previous["WindowStartedAt"] < timedelta(hours=1) and previous["SendCount"] >= OTP_MAX_SENDS_PER_HOUR:
-                return {"success": False, "message": "Too many codes requested. Try again in an hour."}, 429
+                return {
+                    "success": False,
+                    "message": "Please wait 60 seconds before requesting another code."
+                }, 429
+
+            if (
+                now - previous["WindowStartedAt"] < timedelta(hours=1)
+                and previous["SendCount"] >= OTP_MAX_SENDS_PER_HOUR
+            ):
+                return {
+                    "success": False,
+                    "message": "Too many codes requested. Try again in an hour."
+                }, 429
+
         code = f"{secrets.randbelow(1000000):06d}"
+
         _send_otp_email(email, code, purpose)
-        window_started = previous["WindowStartedAt"] if previous and now - previous["WindowStartedAt"] < timedelta(hours=1) else now
-        send_count = (previous["SendCount"] + 1) if previous and window_started == previous["WindowStartedAt"] else 1
-        cur.execute("""INSERT INTO AUTH_OTP
-            (Email, Purpose, OTPHash, FullName, PhoneNumber, PasswordHash, ExpiresAt, Attempts, SendCount, WindowStartedAt, LastSentAt)
+
+        window_started = (
+            previous["WindowStartedAt"]
+            if previous and now - previous["WindowStartedAt"] < timedelta(hours=1)
+            else now
+        )
+
+        send_count = (
+            previous["SendCount"] + 1
+            if previous and window_started == previous["WindowStartedAt"]
+            else 1
+        )
+
+        cur.execute(
+            """INSERT INTO AUTH_OTP
+            (Email, Purpose, OTPHash, FullName, PhoneNumber, PasswordHash,
+             ExpiresAt, Attempts, SendCount, WindowStartedAt, LastSentAt)
             VALUES (%s,%s,%s,%s,%s,%s,%s,0,%s,%s,%s)
-            ON DUPLICATE KEY UPDATE OTPHash=VALUES(OTPHash), FullName=VALUES(FullName), PhoneNumber=VALUES(PhoneNumber), PasswordHash=VALUES(PasswordHash), ExpiresAt=VALUES(ExpiresAt), Attempts=0, SendCount=VALUES(SendCount), WindowStartedAt=VALUES(WindowStartedAt), LastSentAt=VALUES(LastSentAt)""",
-            (email, purpose, _otp_digest(code), full_name, phone, password_hash, now + timedelta(minutes=OTP_TTL_MINUTES), send_count, window_started, now))
+            ON DUPLICATE KEY UPDATE
+                OTPHash=VALUES(OTPHash),
+                FullName=VALUES(FullName),
+                PhoneNumber=VALUES(PhoneNumber),
+                PasswordHash=VALUES(PasswordHash),
+                ExpiresAt=VALUES(ExpiresAt),
+                Attempts=0,
+                SendCount=VALUES(SendCount),
+                WindowStartedAt=VALUES(WindowStartedAt),
+                LastSentAt=VALUES(LastSentAt)""",
+            (
+                email,
+                purpose,
+                _otp_digest(code),
+                full_name,
+                phone,
+                password_hash,
+                now + timedelta(minutes=OTP_TTL_MINUTES),
+                send_count,
+                window_started,
+                now
+            )
+        )
+
         conn.commit()
-        return {"success": True, "message": "Verification code sent. Please check your email."}, 200
-except Exception:
-    if conn:
-        conn.rollback()
-    app.logger.exception("OTP send failed")
-    return {
-        "success": False,
-        "message": "Unable to send verification email. Please check Resend API settings and sender address."
-    }, 500
+
+        return {
+            "success": True,
+            "message": "Verification code sent. Please check your email."
+        }, 200
+
+    except Exception:
+        if conn:
+            conn.rollback()
+
+        app.logger.exception("OTP send failed")
+
+        return {
+            "success": False,
+            "message": "Unable to send verification email. Please check Resend API settings and sender address."
+        }, 500
+
     finally:
-        if cur: cur.close()
-        if conn and conn.is_connected(): conn.close()
+        if cur:
+            cur.close()
+
+        if conn and conn.is_connected():
+            conn.close()
 
 @app.route("/api/auth/register/send-otp", methods=["POST"])
 def register_send_otp():
