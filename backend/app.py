@@ -1364,18 +1364,23 @@ OTP_MAX_ATTEMPTS = 5
 
 
 def _send_otp_email(to_email, code, purpose):
-    """Send OTP through Resend API."""
-    import resend
+    """Send an Encore OTP email through the Gmail API."""
+    import os
+    import base64
+    from email.mime.text import MIMEText
+    from google.oauth2.credentials import Credentials
+    from googleapiclient.discovery import build
 
-    api_key = os.getenv("RESEND_API_KEY", "").strip()
-    sender = os.getenv(
-        "RESEND_FROM_EMAIL", "onboarding@resend.dev"
-    ).strip()
+    client_id = os.getenv("GMAIL_CLIENT_ID", "").strip()
+    client_secret = os.getenv("GMAIL_CLIENT_SECRET", "").strip()
+    refresh_token = os.getenv("GMAIL_REFRESH_TOKEN", "").strip()
+    sender = os.getenv("GMAIL_SENDER_EMAIL", "").strip()
 
-    if not api_key:
-        raise RuntimeError("RESEND_API_KEY is not configured.")
-
-    resend.api_key = api_key
+    if not all([client_id, client_secret, refresh_token, sender]):
+        raise RuntimeError(
+            "Gmail API settings are incomplete. Check GMAIL_CLIENT_ID, "
+            "GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, and GMAIL_SENDER_EMAIL."
+        )
 
     subject = (
         "Encore - Email verification code"
@@ -1389,19 +1394,44 @@ def _send_otp_email(to_email, code, purpose):
         else "reset your Encore password"
     )
 
-    resend.Emails.send({
-        "from": sender,
-        "to": to_email,
-        "subject": subject,
-        "html": f"""
-            <h2>Encore</h2>
-            <p>Your verification code is:</p>
-            <h1>{code}</h1>
-            <p>Use this code to {action}.</p>
-            <p>This code expires in {OTP_TTL_MINUTES} minutes.</p>
-            <p>If you did not request this, please ignore this email.</p>
-        """
-    })
+    html = f"""
+        <h2>Encore</h2>
+        <p>Your verification code is:</p>
+        <h1>{code}</h1>
+        <p>Use this code to {action}.</p>
+        <p>This code expires in {OTP_TTL_MINUTES} minutes.</p>
+        <p>If you did not request this, please ignore this email.</p>
+    """
+
+    credentials = Credentials(
+        token=None,
+        refresh_token=refresh_token,
+        token_uri="https://oauth2.googleapis.com/token",
+        client_id=client_id,
+        client_secret=client_secret,
+        scopes=["https://www.googleapis.com/auth/gmail.send"],
+    )
+
+    service = build(
+        "gmail",
+        "v1",
+        credentials=credentials,
+        cache_discovery=False,
+    )
+
+    message = MIMEText(html, "html", "utf-8")
+    message["to"] = to_email
+    message["from"] = sender
+    message["subject"] = subject
+
+    raw_message = base64.urlsafe_b64encode(
+        message.as_bytes()
+    ).decode("utf-8")
+
+    service.users().messages().send(
+        userId="me",
+        body={"raw": raw_message},
+    ).execute()
 
 
 
@@ -1528,7 +1558,7 @@ def _send_auth_otp(email, purpose, full_name=None, phone=None, password_hash=Non
 
         return {
             "success": False,
-            "message": "Unable to send verification email. Please check Resend API settings and sender address."
+            "message": "Unable to send verification email. Please check Gmail API settings and sender address."
         }, 500
 
     finally:
