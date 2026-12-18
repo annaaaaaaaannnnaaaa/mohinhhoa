@@ -64,67 +64,99 @@ def get_concerts():
 
 
 # Add a new concert
+LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+VALID_STATUS = ("Upcoming", "OnSale", "SoldOut", "Cancelled", "Finished")
+
 @app.route("/api/admin/concerts", methods=["POST"])
 def add_concert():
     data = request.get_json(silent=True)
-
     if not isinstance(data, dict):
-        return jsonify({
-            "success": False,
-            "message": "Request body must be valid JSON."
-        }), 400
+        return jsonify({"success": False, "message": "Request body must be valid JSON."}), 400
 
-    concert_id = data.get("ConcertID")
-    concert_name = data.get("ConcertName")
+    name = data.get("ConcertName")
     venue = data.get("Venue")
     artist = data.get("Artist")
     start_time = data.get("StartTime")
-    status = data.get("Status", "Upcoming")
+    status = data.get("Status", "OnSale")
 
-    if not all([concert_id, concert_name, venue, artist, start_time]):
-        return jsonify({
-            "success": False,
-            "message": "Please provide all required fields."
-        }), 400
+    if not all([name, venue, artist, start_time]):
+        return jsonify({"success": False, "message": "Please provide all required fields."}), 400
+    if status not in VALID_STATUS:
+        return jsonify({"success": False, "message": "Invalid status."}), 400
+
+    concert_id = "CON" + secrets.token_hex(3).upper()
+
+    class_rows, zone_rows, seat_rows = [], [], []
+    zone_no = 0
+    try:
+        for ci, c in enumerate(data.get("Classes") or [], 1):
+            price = float(c["Price"])
+            if price <= 0 or not c.get("ClassName"):
+                raise ValueError("Each ticket class needs a name and a positive price.")
+            class_id = f"{concert_id}-C{ci}"
+            class_rows.append((class_id, concert_id, c["ClassName"], price,
+                               c.get("ColorCode") or "#7b51fc"))
+
+            for z in c.get("Zones") or []:
+                rows, per_row = int(z["Rows"]), int(z["SeatsPerRow"])
+                if not (1 <= rows <= 26 and 1 <= per_row <= 99) or not z.get("ZoneName"):
+                    raise ValueError("Each zone needs a name, 1-26 rows and 1-99 seats per row.")
+                zone_no += 1
+                if zone_no > 99:
+                    raise ValueError("Too many zones (max 99).")
+                zone_id = f"{concert_id}-Z{zone_no}"
+                zone_rows.append((zone_id, concert_id, class_id, z["ZoneName"],
+                                  rows * per_row, "Seating"))
+                for r in range(rows):
+                    for s in range(1, per_row + 1):
+                        row = LETTERS[r]
+                        seat_rows.append((f"{zone_id}-{row}{s:02d}", zone_id, row, s, "Available"))
+    except ValueError as e:
+        return jsonify({"success": False, "message": str(e)}), 400
+    except (KeyError, TypeError):
+        return jsonify({"success": False, "message": "Invalid Classes data."}), 400
 
     connection = None
     cursor = None
-
     try:
         connection = get_db_connection()
+        connection.start_transaction()
         cursor = connection.cursor()
 
-        query = """
-            INSERT INTO CONCERT
-            (ConcertID, ConcertName, Venue, Artist, StartTime, Status)
+        cursor.execute("""
+            INSERT INTO CONCERT (ConcertID, ConcertName, Venue, Artist, StartTime, Status)
             VALUES (%s, %s, %s, %s, %s, %s)
-        """
+        """, (concert_id, name, venue, artist, start_time, status))
 
-        values = (
-            concert_id,
-            concert_name,
-            venue,
-            artist,
-            start_time,
-            status
-        )
+        if class_rows:
+            cursor.executemany("""
+                INSERT INTO TICKET_CLASS (ClassID, ConcertID, ClassName, Price, ColorCode)
+                VALUES (%s, %s, %s, %s, %s)
+            """, class_rows)
+        if zone_rows:
+            cursor.executemany("""
+                INSERT INTO ZONE (ZoneID, ConcertID, ClassID, ZoneName, Capacity, ZoneType)
+                VALUES (%s, %s, %s, %s, %s, %s)
+            """, zone_rows)
+        if seat_rows:
+            cursor.executemany("""
+                INSERT INTO SEAT (SeatID, ZoneID, RowNumber, SeatNumber, Status)
+                VALUES (%s, %s, %s, %s, %s)
+            """, seat_rows)
 
-        cursor.execute(query, values)
         connection.commit()
-
         return jsonify({
             "success": True,
-            "message": "Concert added successfully!"
+            "message": "Concert created successfully!",
+            "data": {"ConcertID": concert_id, "Status": status,
+                     "Classes": len(class_rows), "Zones": len(zone_rows),
+                     "Seats": len(seat_rows)}
         }), 201
 
     except Exception as error:
         if connection:
             connection.rollback()
-
-        return jsonify({
-            "success": False,
-            "message": str(error)
-        }), 500
+        return jsonify({"success": False, "message": str(error)}), 500
 
     finally:
         if cursor:
@@ -292,6 +324,58 @@ def delete_concert(concert_id):
         if connection and connection.is_connected():
             connection.close()
 
+# Public the changes in the concert status
+@app.route("/api/concerts", methods=["GET"])
+def public_concerts():
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+    try:
+        cursor.execute("""
+            SELECT c.ConcertID, c.ConcertName, c.Venue, c.Artist, c.StartTime, c.Status,
+                   (SELECT MIN(Price) FROM TICKET_CLASS t
+                    WHERE t.ConcertID = c.ConcertID) AS MinPrice
+            FROM CONCERT c
+            WHERE c.Status IN ('Upcoming', 'OnSale', 'SoldOut')
+            ORDER BY c.StartTime ASC
+        """)
+        rows = cursor.fetchall()
+        for r in rows:
+            r["StartTime"] = r["StartTime"].isoformat(sep=" ", timespec="seconds")
+            r["MinPrice"] = float(r["MinPrice"]) if r["MinPrice"] is not None else None
+        return jsonify({"success": True, "total": len(rows), "data": rows})
+    finally:
+        cursor.close()
+        connection.close()
+
+
+@app.route("/api/concerts/<concert_id>", methods=["GET"])
+def public_concert_detail(concert_id):
+    connection = get_db_connection()
+    cursor = connection.cursor(dictionary=True)
+    try:
+        cursor.execute("""
+            SELECT ConcertID, ConcertName, Venue, Artist, StartTime, Status
+            FROM CONCERT
+            WHERE ConcertID = %s AND Status IN ('Upcoming', 'OnSale', 'SoldOut')
+        """, (concert_id,))
+        concert = cursor.fetchone()
+        if not concert:
+            return jsonify({"success": False, "message": "Concert not found."}), 404
+        concert["StartTime"] = concert["StartTime"].isoformat(sep=" ", timespec="seconds")
+
+        cursor.execute("""
+            SELECT ClassID, ClassName, Price, ColorCode
+            FROM TICKET_CLASS WHERE ConcertID = %s ORDER BY Price DESC
+        """, (concert_id,))
+        classes = cursor.fetchall()
+        for c in classes:
+            c["Price"] = float(c["Price"])
+        concert["Classes"] = classes
+        return jsonify({"success": True, "data": concert})
+    finally:
+        cursor.close()
+        connection.close()
+        
 # Get all ticket classes
 @app.route("/api/admin/ticket-classes", methods=["GET"])
 def get_ticket_classes():
