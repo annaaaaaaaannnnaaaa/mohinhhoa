@@ -25,19 +25,19 @@ const AD_CONCERTS = [
 
 // ---- Khách hàng (7 dòng như PDF) ----
 const AD_CUSTOMERS = [
-  {n: 'Nguyen An', e: 'an.nguyen@mail.com', o: 6, t: 14, spent: '38.4M', last: 'Oct 19', st: 'VIP', col: AD_COL.pu, phone: '+84 912 345 678', since: 'Mar 2025',
+  {n: 'Nguyen An', e: 'an.nguyen@mail.com', o: 6, t: 14, spent: '38.4M', last: 'Oct 19', st: 'VIP', col: AD_COL.pu, since: 'Mar 2025',
     recent: [['#EN-1042', 'Arirang World Tour · C6, C7', 4600000, 'Paid'], ['#EN-0987', 'Skynote · A2', 1800000, 'Paid'], ['#EN-0911', 'Sketch A Rose · B4, B5', 3600000, 'Refunded']]},
-  {n: 'Tran Linh', e: 'linh.tran@mail.com', o: 3, t: 7, spent: '12.6M', last: 'Oct 19', st: 'Active', col: AD_COL.pk, phone: '+84 938 221 460', since: 'Jun 2025',
+  {n: 'Tran Linh', e: 'linh.tran@mail.com', o: 3, t: 7, spent: '12.6M', last: 'Oct 19', st: 'Active', col: AD_COL.pk, since: 'Jun 2025',
     recent: [['#EN-1040', 'Skynote · B9', 1800000, 'Pending'], ['#EN-0953', 'Arirang World Tour · D3, D4', 4600000, 'Paid'], ['#EN-0874', 'Sketch A Rose · C1', 2500000, 'Paid']]},
-  {n: 'Le Minh', e: 'minh.le@mail.com', o: 1, t: 2, spent: '2.4M', last: 'Oct 19', st: 'New', col: AD_COL.tl, phone: '+84 977 118 305', since: 'Oct 2026',
+  {n: 'Le Minh', e: 'minh.le@mail.com', o: 1, t: 2, spent: '2.4M', last: 'Oct 19', st: 'New', col: AD_COL.tl, since: 'Oct 2026',
     recent: [['#EN-1039', 'Sketch A Rose · D4', 1200000, 'Paid']]},
-  {n: 'Pham Hanh', e: 'hanh.pham@mail.com', o: 4, t: 9, spent: '21.1M', last: 'Oct 18', st: 'Active', col: AD_COL.or, phone: '+84 903 774 592', since: 'Jan 2026',
+  {n: 'Pham Hanh', e: 'hanh.pham@mail.com', o: 4, t: 9, spent: '21.1M', last: 'Oct 18', st: 'Active', col: AD_COL.or, since: 'Jan 2026',
     recent: [['#EN-1038', 'Skynote · A5, A6', 3600000, 'Failed'], ['#EN-0966', 'Arirang World Tour · F2, F3', 4600000, 'Paid'], ['#EN-0902', 'Skynote · C7', 1800000, 'Paid']]},
-  {n: 'Do Quang', e: 'quang.do@mail.com', o: 8, t: 19, spent: '52.7M', last: 'Oct 18', st: 'VIP', col: AD_COL.pu, phone: '+84 989 650 213', since: 'Nov 2024',
+  {n: 'Do Quang', e: 'quang.do@mail.com', o: 8, t: 19, spent: '52.7M', last: 'Oct 18', st: 'VIP', col: AD_COL.pu, since: 'Nov 2024',
     recent: [['#EN-1037', 'Arirang World Tour · F10', 2300000, 'Paid'], ['#EN-1001', 'Sketch A Rose · A1, A2', 7000000, 'Paid'], ['#EN-0944', 'Skynote · VIP A4', 3000000, 'Paid']]},
-  {n: 'Vu Lan', e: 'lan.vu@mail.com', o: 2, t: 3, spent: '6.9M', last: 'Oct 17', st: 'Active', col: AD_COL.pk, phone: '+84 916 402 887', since: 'Aug 2025',
+  {n: 'Vu Lan', e: 'lan.vu@mail.com', o: 2, t: 3, spent: '6.9M', last: 'Oct 17', st: 'Active', col: AD_COL.pk, since: 'Aug 2025',
     recent: [['#EN-1036', 'Arirang World Tour · H3, H4', 2800000, 'Refunded'], ['#EN-0931', 'Skynote · B2', 1700000, 'Paid']]},
-  {n: 'Hoang Nam', e: 'nam.hoang@mail.com', o: 1, t: 1, spent: '2.3M', last: 'Oct 15', st: 'Blocked', col: '#6b7691', phone: '+84 905 339 741', since: 'Oct 2026',
+  {n: 'Hoang Nam', e: 'nam.hoang@mail.com', o: 1, t: 1, spent: '2.3M', last: 'Oct 15', st: 'Blocked', col: '#6b7691', since: 'Oct 2026',
     recent: [['#EN-1035', 'Sketch A Rose · B1, B2, B3', 5400000, 'Paid']]},
 ];
 
@@ -89,7 +89,7 @@ const AD_SETTINGS0 = {org: 'Encore Entertainment', email: 'support@encore.vn', t
 const AD_API_KEY = {CON01: 'arirang', CON02: 'skynote', CON03: 'sketch'};
 
 // Status trong database -> status hiển thị ở frontend
-const AD_API_STATUS = {OnSale: 'On sale', Upcoming: 'Upcoming', Draft: 'Draft', Ended: 'Ended', Completed: 'Ended'};
+const AD_API_STATUS = {OnSale: 'On sale', Upcoming: 'Upcoming', Draft: 'Draft', Finished: 'Ended', Ended: 'Ended', SoldOut: 'Sold out', Cancelled: 'Cancelled'};
 
 const AD_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -103,23 +103,23 @@ function adSplitDateTime(s) {
 // 1 dòng từ API -> 1 object concert đúng cấu trúc frontend
 function adFromApi(c) {
   const key = AD_API_KEY[c.ConcertID] || '';
-  const tpl = AD_CONCERTS.find(x => key && x.key === key) || {};   // mượn màu, hạng vé, sold/total từ bản demo
   const dt = adSplitDateTime(c.StartTime);
   return {
-    ...tpl,
     id: c.ConcertID,
     key,
     title: c.ConcertName,
+    artist: c.Artist || '',
     venue: c.Venue,
     date: dt.date,
     time: dt.time,
     status: AD_API_STATUS[c.Status] || c.Status,
-    sold: tpl.sold ?? 0,
-    total: tpl.total ?? 0,
-    g: tpl.g || ['#8b5cf6', '#c026d3'],
-    cats: tpl.cats || [],
-    seatSel: tpl.seatSel ?? true,
-    queue: tpl.queue ?? false
+    poster: c.Poster || '',
+    sold: Number(c.TicketsSold || 0),
+    total: Number(c.TotalSeats || 0),
+    g: ['#8b5cf6', '#c026d3'],
+    cats: [],
+    seatSel: true,
+    queue: false
   };
 }
 
@@ -137,7 +137,9 @@ async function adLoadConcerts() {
     adSave({concerts: json.data.map(adFromApi)});
     if (location.hash.startsWith('#/admin')) window.dispatchEvent(new HashChangeEvent('hashchange'));
   } catch (e) {
-    console.warn('Không tải được concert từ API, dùng dữ liệu demo.', e);
+    console.error('Could not load concerts from API.', e);
+    adSave({concerts: []});
+    toast('Could not load concerts from the database. Check the API connection.');
   }
 }
 

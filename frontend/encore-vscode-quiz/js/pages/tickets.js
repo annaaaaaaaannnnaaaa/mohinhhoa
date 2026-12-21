@@ -40,7 +40,7 @@ function tickets() {
 
   const i = ((+SS.getItem('enc_ti') || 0) % all.length);
   const k = all[i];
-  const c = cc(k.cid);
+  const c = cc(k.cid) || k.concert;
 
   if (!c) {
     return hdr('t') + `
@@ -51,7 +51,7 @@ function tickets() {
   }
 
   return hdr('t')+`<div class="wrap"><h1 style="font-size:34px">My tickets</h1><p class="sub">Your concert passes are ready. Present the QR code at entry.</p><div class="panel tk" style="padding:30px">
- <div class="pic" style="background-image:linear-gradient(#0003,#000a),url(${c.poster})"><small>ENCORE PRESENTS</small><div><h2>${c.tag=='SKETCH A ROSE'?'Sketch a Rose':c.tag}</h2><p>${fmtDate(c.date)} &middot; ${c.time}</p><p style="font-weight:400;color:#cbd5e1">${c.venue}, ${c.city}</p></div><p>${k.cls} · SEAT ${k.row}${k.n}</p></div>
+ <div class="pic" style="background-image:${c.poster ? `linear-gradient(#0003,#000a),url(${c.poster})` : 'linear-gradient(135deg,#21143d,#493078)'}"><small>ENCORE PRESENTS</small><div><h2>${c.tag=='SKETCH A ROSE'?'Sketch a Rose':c.tag}</h2><p>${fmtDate(c.date)} &middot; ${c.time}</p><p style="font-weight:400;color:#cbd5e1">${c.venue}, ${c.city}</p></div><p>${k.cls} · SEAT ${k.row}${k.n}</p></div>
  <div style="position:relative"><small class="sub" style="font-weight:700">E-TICKET / ORDER #${k.order}</small><span class="vd">VALID</span><div style="display:flex;gap:46px;margin-top:20px;align-items:center;flex-wrap:wrap"><div class="qr">${qr(k.code+k.tid)}</div>
  <div><small class="sub">Ticket holder</small><h3>${k.name}</h3><br><small class="sub">Ticket ID</small><h3>${k.tid}</h3><br><small class="sub">Check-in status</small><h3 style="color:var(--g)">${k.checked?'Checked in':'Not checked in'}</h3></div></div>
  <p style="color:var(--or);font-size:13px;margin-top:20px">QR illustration — live app must generate a unique valid token. (${k.code})</p></div></div>${all.length>1?`<button class="nx" id="nx">➜</button>`:''}</div>`;
@@ -74,22 +74,37 @@ async function loadCustomerTickets() {
     }
 
     const concertMap = {
-      CON01: 'arirang',
-      CON02: 'skynote',
-      CON03: 'sketch'
-    };
+  CON01: 'arirang',
+  CON02: 'skynote',
+  CON03: 'sketch'
+};
 
-    customerTicketData = json.data.map(t => ({
-      cid: concertMap[t.ConcertID],
-      cls: t.ClassName || t.ZoneName,
-      row: t.RowNumber,
-      n: Number(t.SeatNumber),
-      code: t.UniqueCode,
-      tid: t.TicketID,
-      order: t.BillID,
-      name: user().name,
-      checked: t.CheckinStatus === 'CheckedIn'
-    }));
+customerTicketData = json.data.map(t => ({
+  cid: concertMap[t.ConcertID] || t.ConcertID,
+  cls: t.ClassName || t.ZoneName,
+  row: t.RowNumber,
+  n: Number(t.SeatNumber),
+  code: t.UniqueCode,
+  tid: t.TicketID,
+  order: t.BillID,
+  name: user().name,
+  checked: t.CheckinStatus === 'CheckedIn',
+  concert: (() => {
+    const dt = t.StartTime ? new Date(String(t.StartTime).replace(' ', 'T')) : null;
+    return {
+      id: concertMap[t.ConcertID] || t.ConcertID,
+      title: t.ConcertName || 'Concert',
+      card: t.ConcertName || 'Concert',
+      tag: t.ConcertName || 'ENCORE',
+      artist: t.Artist || '',
+      venue: t.Venue || '',
+      city: t.Venue || '',
+      date: dt && !Number.isNaN(dt.getTime()) ? `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}` : '',
+      time: dt && !Number.isNaN(dt.getTime()) ? `${String(dt.getHours()).padStart(2,'0')}:${String(dt.getMinutes()).padStart(2,'0')}` : '',
+      poster: t.Poster || ''
+    };
+  })()
+}));
 
     $('#app').innerHTML = tickets();
 

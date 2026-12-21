@@ -182,7 +182,7 @@ select.ai option { background: #131a2d; }
 .drop { margin-top: 14px; height: 116px; border: 1.5px dashed #2c3860; border-radius: 12px; background: #0b0f1e center/cover; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer; }
 .drop .up { width: 32px; height: 32px; border-radius: 50%; background: #2a2160; color: #b9a7ff; display: grid; place-items: center; font-size: 18px; font-weight: 700; }
 .drop b { font-size: 14px; }
-.nc { --c: 1.3fr 1.2fr .8fr; margin-top: 10px; }
+.nc { --c: 1.3fr 1.2fr .8fr 36px; margin-top: 10px; }
 .nc .tr { padding: 8px 0; }
 
 /* Orders / Customers */
@@ -323,3 +323,11 @@ select.ai option { background: #131a2d; }
   body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 .ad .ab.gr { background: #16a34a; color: #fff; }
+
+/* Concert editor and manually configured seat-map zones */
+.ad-zone-editor { border:1px solid #27324d; border-radius:12px; padding:14px; margin:12px 0; }
+.ad-zone-row { display:grid; grid-template-columns:minmax(120px,1.6fr) minmax(70px,.7fr) minmax(90px,.9fr) 42px; gap:8px; margin:8px 0; }
+.ad-zone-row .ai { min-width:0; }
+.fg.one { display:grid; grid-template-columns:1fr; gap:12px; }
+#map-preview { margin-top:12px; }
+@media (max-width:700px) { .ad-zone-row { grid-template-columns:1fr 1fr; } }

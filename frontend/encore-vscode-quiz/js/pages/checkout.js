@@ -128,11 +128,13 @@ function ctimer(id) {
           Authorization: 'Bearer ' + token
         },
         body: JSON.stringify({
-          ConcertID: ({
-  arirang: 'CON01',
-  skynote: 'CON02',
-  sketch: 'CON03'
-})[id],
+          ConcertID: c.dbDynamic
+  ? c.code
+  : ({
+      arirang: 'CON01',
+      skynote: 'CON02',
+      sketch: 'CON03'
+    })[id],
           HoldIDs: holdIds
         })
       });
@@ -228,7 +230,9 @@ function success(oid) {
   }
 
   const a = o.items[0];
-  const bg = `linear-gradient(#0005,#000b),url(${c.poster})`;
+  const bg = c.poster
+  ? `linear-gradient(#0005,#000b),url(${c.poster})`
+  : 'linear-gradient(135deg,#21143d,#493078)';
 
   return hdr('d') + `
     <div class="wrap done">

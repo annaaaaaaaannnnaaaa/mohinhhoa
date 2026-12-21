@@ -31,7 +31,10 @@ def get_concerts():
                 Venue,
                 Artist,
                 StartTime,
-                Status
+                Status,
+                Poster,
+                (SELECT COALESCE(SUM(z.Capacity), 0) FROM ZONE z WHERE z.ConcertID = CONCERT.ConcertID) AS TotalSeats,
+                (SELECT COUNT(*) FROM BILL b JOIN BILL_ITEM bi ON bi.BillID = b.BillID WHERE b.ConcertID = CONCERT.ConcertID AND EXISTS (SELECT 1 FROM PAYMENT p WHERE p.BillID = b.BillID AND p.PaymentStatus = 'Success')) AS TicketsSold
             FROM CONCERT
             ORDER BY StartTime ASC
         """
@@ -65,7 +68,7 @@ def get_concerts():
 
 # Add a new concert
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-VALID_STATUS = ("Upcoming", "OnSale", "SoldOut", "Cancelled", "Finished")
+VALID_STATUS = ("Draft", "Upcoming", "OnSale", "SoldOut", "Cancelled", "Finished")
 
 @app.route("/api/admin/concerts", methods=["POST"])
 def add_concert():
@@ -89,7 +92,10 @@ def add_concert():
     class_rows, zone_rows, seat_rows = [], [], []
     zone_no = 0
     try:
-        for ci, c in enumerate(data.get("Classes") or [], 1):
+        classes = data.get("Classes") or []
+        if not classes:
+            raise ValueError("Add at least one ticket category.")
+        for ci, c in enumerate(classes, 1):
             price = float(c["Price"])
             if price <= 0 or not c.get("ClassName"):
                 raise ValueError("Each ticket class needs a name and a positive price.")
@@ -97,20 +103,64 @@ def add_concert():
             class_rows.append((class_id, concert_id, c["ClassName"], price,
                                c.get("ColorCode") or "#7b51fc"))
 
-            for z in c.get("Zones") or []:
-                rows, per_row = int(z["Rows"]), int(z["SeatsPerRow"])
-                if not (1 <= rows <= 26 and 1 <= per_row <= 99) or not z.get("ZoneName"):
-                    raise ValueError("Each zone needs a name, 1-26 rows and 1-99 seats per row.")
+
+            zones = c.get("Zones") or []
+            if not zones:
+                raise ValueError(f"Ticket category {c['ClassName']} needs at least one zone.")
+
+            for z in zones:
+                if not z.get("ZoneName"):
+                    raise ValueError("Each zone needs a name.")
+
+                seat_count = int(z.get("SeatCount") or 0)
+
+                if seat_count:
+                    if not (1 <= seat_count <= 2574):
+                        raise ValueError("Seat count must be between 1 and 2574.")
+
+                    rows = min(26, (seat_count + 98) // 99)
+                    per_row = (seat_count + rows - 1) // rows
+                else:
+                    rows = int(z["Rows"])
+                    per_row = int(z["SeatsPerRow"])
+
+                    if not (1 <= rows <= 26 and 1 <= per_row <= 99):
+                        raise ValueError(
+                            "Each zone needs 1-26 rows and 1-99 seats per row."
+                        )
+
+                    seat_count = rows * per_row
+
                 zone_no += 1
                 if zone_no > 99:
                     raise ValueError("Too many zones (max 99).")
+
                 zone_id = f"{concert_id}-Z{zone_no}"
-                zone_rows.append((zone_id, concert_id, class_id, z["ZoneName"],
-                                  rows * per_row, "Seating"))
+
+                zone_rows.append((
+                    zone_id, concert_id, class_id, z["ZoneName"],
+                    seat_count, "Seating"
+                ))
+
+                created = 0
+
                 for r in range(rows):
+                    row = LETTERS[r]
+
                     for s in range(1, per_row + 1):
-                        row = LETTERS[r]
-                        seat_rows.append((f"{zone_id}-{row}{s:02d}", zone_id, row, s, "Available"))
+                        if created >= seat_count:
+                            break
+
+                        seat_rows.append((
+                            f"{zone_id}-{row}{s:02d}",
+                            zone_id,
+                            row,
+                            s,
+                            "Available"
+                        ))
+
+                        created += 1
+
     except ValueError as e:
         return jsonify({"success": False, "message": str(e)}), 400
     except (KeyError, TypeError):
@@ -123,10 +173,12 @@ def add_concert():
         connection.start_transaction()
         cursor = connection.cursor()
 
+        poster = data.get("Poster") or None
         cursor.execute("""
-            INSERT INTO CONCERT (ConcertID, ConcertName, Venue, Artist, StartTime, Status)
-            VALUES (%s, %s, %s, %s, %s, %s)
-        """, (concert_id, name, venue, artist, start_time, status))
+            INSERT INTO CONCERT
+                (ConcertID, ConcertName, Venue, Artist, StartTime, Status, Poster)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+        """, (concert_id, name, venue, artist, start_time, status, poster))
 
         if class_rows:
             cursor.executemany("""
@@ -186,6 +238,8 @@ def update_concert(concert_id):
             "success": False,
             "message": "Please provide all required fields."
         }), 400
+    if status not in VALID_STATUS:
+        return jsonify({"success": False, "message": "Invalid status."}), 400
 
     connection = None
     cursor = None
@@ -194,13 +248,18 @@ def update_concert(concert_id):
         connection = get_db_connection()
         cursor = connection.cursor()
 
+        cursor.execute("SELECT ConcertID FROM CONCERT WHERE ConcertID = %s", (concert_id,))
+        if not cursor.fetchone():
+            return jsonify({"success": False, "message": "Concert not found."}), 404
+
         query = """
             UPDATE CONCERT
             SET ConcertName = %s,
                 Venue = %s,
                 Artist = %s,
                 StartTime = %s,
-                Status = %s
+                Status = %s,
+                Poster = COALESCE(%s, Poster)
             WHERE ConcertID = %s
         """
 
@@ -210,17 +269,11 @@ def update_concert(concert_id):
             artist,
             start_time,
             status,
+            data.get("Poster"),
             concert_id
         )
 
         cursor.execute(query, values)
-
-        if cursor.rowcount == 0:
-            connection.rollback()
-            return jsonify({
-                "success": False,
-                "message": "Concert not found or no changes made."
-            }), 404
 
         connection.commit()
 
@@ -331,7 +384,7 @@ def public_concerts():
     cursor = connection.cursor(dictionary=True)
     try:
         cursor.execute("""
-            SELECT c.ConcertID, c.ConcertName, c.Venue, c.Artist, c.StartTime, c.Status,
+            SELECT c.ConcertID, c.ConcertName, c.Venue, c.Artist, c.StartTime, c.Status, c.Poster,
                    (SELECT MIN(Price) FROM TICKET_CLASS t
                     WHERE t.ConcertID = c.ConcertID) AS MinPrice
             FROM CONCERT c
@@ -348,34 +401,109 @@ def public_concerts():
         connection.close()
 
 
+
 @app.route("/api/concerts/<concert_id>", methods=["GET"])
 def public_concert_detail(concert_id):
     connection = get_db_connection()
     cursor = connection.cursor(dictionary=True)
-    try:
-        cursor.execute("""
-            SELECT ConcertID, ConcertName, Venue, Artist, StartTime, Status
-            FROM CONCERT
-            WHERE ConcertID = %s AND Status IN ('Upcoming', 'OnSale', 'SoldOut')
-        """, (concert_id,))
-        concert = cursor.fetchone()
-        if not concert:
-            return jsonify({"success": False, "message": "Concert not found."}), 404
-        concert["StartTime"] = concert["StartTime"].isoformat(sep=" ", timespec="seconds")
 
+    try:
+        # 1. Get concert
+        cursor.execute("""
+            SELECT ConcertID, ConcertName, Venue, Artist, StartTime, Status, Poster
+            FROM CONCERT
+            WHERE ConcertID = %s
+              AND Status IN ('Upcoming', 'OnSale', 'SoldOut')
+        """, (concert_id,))
+
+        concert = cursor.fetchone()
+
+        if not concert:
+            return jsonify({
+                "success": False,
+                "message": "Concert not found."
+            }), 404
+
+        concert["StartTime"] = concert["StartTime"].isoformat(
+            sep=" ", timespec="seconds"
+        )
+
+        # 2. Get ticket classes
         cursor.execute("""
             SELECT ClassID, ClassName, Price, ColorCode
-            FROM TICKET_CLASS WHERE ConcertID = %s ORDER BY Price DESC
+            FROM TICKET_CLASS
+            WHERE ConcertID = %s
+            ORDER BY Price DESC
         """, (concert_id,))
+
         classes = cursor.fetchall()
-        for c in classes:
-            c["Price"] = float(c["Price"])
+
+        for item in classes:
+            item["Price"] = float(item["Price"])
+
         concert["Classes"] = classes
-        return jsonify({"success": True, "data": concert})
+
+        # 3. Get zones with their class information
+        cursor.execute("""
+            SELECT
+                z.ZoneID,
+                z.ZoneName,
+                z.ClassID,
+                z.Capacity,
+                z.ZoneType,
+                tc.ClassName,
+                tc.Price,
+                tc.ColorCode,
+                COUNT(s.SeatID) AS SeatCount,
+                COUNT(DISTINCT s.RowNumber) AS RowCount,
+                COALESCE(MAX(s.SeatNumber), 0) AS SeatsPerRow
+            FROM ZONE z
+            LEFT JOIN TICKET_CLASS tc
+                ON tc.ClassID = z.ClassID
+            LEFT JOIN SEAT s
+                ON s.ZoneID = z.ZoneID
+            WHERE z.ConcertID = %s
+            GROUP BY
+                z.ZoneID,
+                z.ZoneName,
+                z.ClassID,
+                z.Capacity,
+                z.ZoneType,
+                tc.ClassName,
+                tc.Price,
+                tc.ColorCode
+            ORDER BY z.ZoneID
+        """, (concert_id,))
+
+        zones = cursor.fetchall()
+
+        for zone in zones:
+            zone["Price"] = (
+                float(zone["Price"])
+                if zone["Price"] is not None else 0
+            )
+            zone["Capacity"] = int(zone["Capacity"] or 0)
+            zone["SeatCount"] = int(zone["SeatCount"] or 0)
+            zone["RowCount"] = int(zone["RowCount"] or 0)
+            zone["SeatsPerRow"] = int(zone["SeatsPerRow"] or 0)
+
+        concert["Zones"] = zones
+
+        return jsonify({
+            "success": True,
+            "data": concert
+        }), 200
+
+    except Exception as error:
+        return jsonify({
+            "success": False,
+            "message": str(error)
+        }), 500
+
     finally:
         cursor.close()
         connection.close()
-        
+
 # Get all ticket classes
 @app.route("/api/admin/ticket-classes", methods=["GET"])
 def get_ticket_classes():
@@ -765,7 +893,6 @@ def get_customers():
                 u.CustomerID,
                 u.FullName,
                 a.Email,
-                u.PhoneNumber,
                 COALESCE(s.TotalOrders, 0) AS TotalOrders,
                 COALESCE(s.TotalTickets, 0) AS TotalTickets,
                 COALESCE(s.TotalSpent, 0) AS TotalSpent,
@@ -1449,7 +1576,6 @@ OTP_MAX_ATTEMPTS = 5
 
 def _send_otp_email(to_email, code, purpose):
     """Send an Encore OTP email through the Gmail API."""
-    import os
     import base64
     from email.mime.text import MIMEText
     from google.oauth2.credentials import Credentials
@@ -1519,7 +1645,7 @@ def _send_otp_email(to_email, code, purpose):
 
 
 
-def _send_auth_otp(email, purpose, full_name=None, phone=None, password_hash=None):
+def _send_auth_otp(email, purpose, full_name=None, password_hash=None):
     email = email.strip().lower()
 
     if not re.match(r"^[^\s@]+@[^\s@]+\.[^\s@]+$", email):
@@ -1600,13 +1726,12 @@ def _send_auth_otp(email, purpose, full_name=None, phone=None, password_hash=Non
 
         cur.execute(
             """INSERT INTO AUTH_OTP
-            (Email, Purpose, OTPHash, FullName, PhoneNumber, PasswordHash,
+            (Email, Purpose, OTPHash, FullName, PasswordHash,
              ExpiresAt, Attempts, SendCount, WindowStartedAt, LastSentAt)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,0,%s,%s,%s)
+            VALUES (%s,%s,%s,%s,%s,%s,0,%s,%s,%s)
             ON DUPLICATE KEY UPDATE
                 OTPHash=VALUES(OTPHash),
                 FullName=VALUES(FullName),
-                PhoneNumber=VALUES(PhoneNumber),
                 PasswordHash=VALUES(PasswordHash),
                 ExpiresAt=VALUES(ExpiresAt),
                 Attempts=0,
@@ -1618,7 +1743,6 @@ def _send_auth_otp(email, purpose, full_name=None, phone=None, password_hash=Non
                 purpose,
                 _otp_digest(code),
                 full_name,
-                phone,
                 password_hash,
                 now + timedelta(minutes=OTP_TTL_MINUTES),
                 send_count,
@@ -1628,18 +1752,15 @@ def _send_auth_otp(email, purpose, full_name=None, phone=None, password_hash=Non
         )
 
         conn.commit()
-
         return {
             "success": True,
             "message": "Verification code sent. Please check your email."
         }, 200
-
     except Exception:
         if conn:
             conn.rollback()
 
         app.logger.exception("OTP send failed")
-
         return {
             "success": False,
             "message": "Unable to send verification email. Please check Gmail API settings and sender address."
@@ -1651,7 +1772,7 @@ def _send_auth_otp(email, purpose, full_name=None, phone=None, password_hash=Non
 
         if conn and conn.is_connected():
             conn.close()
-            
+
 def _otp_digest(code):
     return hashlib.sha256(str(code).encode("utf-8")).hexdigest()
 
@@ -1660,11 +1781,20 @@ def register_send_otp():
     body = request.get_json(silent=True) or {}
     name = (body.get("fullName") or "").strip()
     email = (body.get("email") or "").strip().lower()
-    phone = re.sub(r"\s+", "", body.get("phone") or "")
     password = body.get("password") or ""
-    if not name or len(name) > 50 or not re.fullmatch(r"0\d{9}", phone) or len(password) < 8:
-        return jsonify({"success": False, "message": "Enter your name, a valid 10-digit phone number and a password of at least 8 characters."}), 400
-    result, status = _send_auth_otp(email, "register", name, phone, generate_password_hash(password))
+
+    if not name or len(name) > 50 or len(password) < 8:
+        return jsonify({
+            "success": False,
+            "message": "Enter your name and a password of at least 8 characters."
+        }), 400
+
+    result, status = _send_auth_otp(
+        email,
+        "register",
+        name,
+        password_hash=generate_password_hash(password)
+    )
     return jsonify(result), status
 
 @app.route("/api/auth/register/verify-otp", methods=["POST"])
@@ -1693,7 +1823,10 @@ def register_verify_otp():
         user_id = "U" + secrets.token_hex(8).upper()[:19]
         customer_id = "C" + secrets.token_hex(8).upper()[:19]
         cur.execute("INSERT INTO USER_ACCOUNT (UserID, Email, PasswordHash, Role) VALUES (%s,%s,%s,'Customer')", (user_id, email, otp["PasswordHash"]))
-        cur.execute("INSERT INTO CUSTOMER (CustomerID, UserID, FullName, PhoneNumber) VALUES (%s,%s,%s,%s)", (customer_id, user_id, otp["FullName"], otp["PhoneNumber"]))
+        cur.execute(
+            "INSERT INTO CUSTOMER (CustomerID, UserID, FullName) VALUES (%s,%s,%s)",
+            (customer_id, user_id, otp["FullName"])
+        )
         cur.execute("DELETE FROM AUTH_OTP WHERE Email=%s AND Purpose='register'", (email,))
         conn.commit()
         return jsonify({"success": True, "message": "Account created. You can now log in."}), 201
@@ -2365,7 +2498,7 @@ def hold_seat():
             SELECT
                 c.CustomerID,
                 COALESCE(s.SettingValue, '10') AS SeatHoldMinutes,
-                NOW() AS DbNow
+                UTC_TIMESTAMP() AS DbNow
             FROM CUSTOMER c
             LEFT JOIN SETTINGS s
                 ON s.SettingKey = 'SeatHoldMinutes'
@@ -2427,7 +2560,7 @@ def hold_seat():
             FROM SEAT_HOLD
             WHERE SeatID = %s
               AND HoldStatus = 'Active'
-              AND ExpiresAt > NOW()
+              AND ExpiresAt > UTC_TIMESTAMP()
             LIMIT 1
             """,
             (seat_id,),
@@ -2643,7 +2776,7 @@ def release_seat(hold_id):
             cursor.execute("""
                 UPDATE SEAT_HOLD
                 SET HoldStatus = CASE
-                    WHEN ExpiresAt <= NOW() THEN 'Expired'
+                    WHEN ExpiresAt <= UTC_TIMESTAMP() THEN 'Expired'
                     ELSE 'Cancelled'
                 END
                 WHERE HoldID = %s
@@ -2664,7 +2797,7 @@ def release_seat(hold_id):
                 FROM SEAT_HOLD
                 WHERE SeatID = %s
                   AND HoldStatus = 'Active'
-                  AND ExpiresAt > NOW()
+                  AND ExpiresAt > UTC_TIMESTAMP()
             """, (hold["SeatID"],))
 
             if cursor.fetchone()["total"] == 0:
@@ -2720,6 +2853,7 @@ def customer_tickets():
                 c.Venue,
                 c.Artist,
                 c.StartTime,
+                c.Poster,
                 p.PaymentStatus,
                 bi.BillitemID,
                 bi.SeatID,
@@ -2768,6 +2902,7 @@ def customer_tickets():
                 "Venue": row["Venue"],
                 "Artist": row["Artist"],
                 "StartTime": str(row["StartTime"]) if row["StartTime"] else None,
+                "Poster": row["Poster"],
                 "BillDate": str(row["BillDate"]) if row["BillDate"] else None,
                 "PaymentStatus": row["PaymentStatus"],
                 "BillitemID": row["BillitemID"],
@@ -2878,7 +3013,7 @@ def checkout():
                 h.CustomerID,
                 h.HoldStatus,
                 CASE
-                    WHEN h.ExpiresAt > NOW() THEN 1
+                    WHEN h.ExpiresAt > UTC_TIMESTAMP() THEN 1
                     ELSE 0
                 END AS IsUnexpired,
                 s.Status AS SeatStatus,

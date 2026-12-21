@@ -4,7 +4,6 @@ CREATE TABLE IF NOT EXISTS AUTH_OTP (
     Purpose         VARCHAR(20) NOT NULL,
     OTPHash         CHAR(64) NOT NULL,
     FullName        VARCHAR(50) NULL,
-    PhoneNumber     VARCHAR(20) NULL,
     PasswordHash    VARCHAR(255) NULL,
     ExpiresAt       DATETIME NOT NULL,
     Attempts        INT NOT NULL DEFAULT 0,

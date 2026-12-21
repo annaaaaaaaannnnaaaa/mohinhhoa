@@ -164,3 +164,103 @@ CONCERTS.forEach(c => {
     }
   });
 })
+
+async function loadPublicConcerts() {
+  try {
+    const response = await fetch('/api/concerts');
+    const result = await response.json();
+
+    if (!response.ok || !result.success || !Array.isArray(result.data)) {
+      throw new Error(result.message || 'Cannot load concerts.');
+    }
+
+    API_CONCERTS = result.data
+      .filter(item => !['CON01', 'CON02', 'CON03'].includes(item.ConcertID))
+      .map(item => {
+        const date = new Date(item.StartTime.replace(' ', 'T'));
+
+        return {
+          id: item.ConcertID,
+          code: item.ConcertID,
+          title: item.ConcertName,
+          card: item.ConcertName,
+          artist: item.Artist,
+          city: item.Venue,
+          venue: item.Venue,
+          addr: item.Venue,
+          date: `${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`,
+          time: `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`,
+          doors: '',
+          poster: item.Poster || '',
+          tag: item.ConcertName || item.Status,
+          map: 'grid',
+          fee: 0,
+          from: item.MinPrice ? money(item.MinPrice) : 'Contact',
+          vn: true,
+          classes: {},
+          zones: [],
+          dbDynamic: true
+        };
+      });
+
+  } catch (error) {
+    console.error('Load public concerts:', error);
+    API_CONCERTS = [];
+  }
+}
+
+async function loadPublicConcertDetail(id) {
+  let concert = cc(id);
+
+  if (!concert || !concert.dbDynamic) return concert;
+
+  try {
+    const response = await fetch(
+      `/api/concerts/${encodeURIComponent(concert.code)}`
+    );
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || 'Cannot load concert details.');
+    }
+
+    const data = result.data;
+    const classes = {};
+
+    for (const item of data.Classes || []) {
+      classes[item.ClassID] = {
+        p: Number(item.Price),
+        c: item.ColorCode || '#7b51fc',
+        name: item.ClassName
+      };
+    }
+
+    const zones = (data.Zones || []).map(item => ({
+      k: item.ZoneID,
+      dbZoneId: item.ZoneID,
+      cls: item.ClassID,
+      label: item.ZoneName,
+      rows: item.RowCount,
+      seatsPerRow: item.SeatsPerRow,
+      seatCount: item.SeatCount,
+      capacity: item.Capacity,
+      zoneType: item.ZoneType
+    }));
+
+    concert.title = data.ConcertName;
+    concert.poster = data.Poster || concert.poster || '';
+    concert.card = data.ConcertName;
+    concert.artist = data.Artist;
+    concert.venue = data.Venue;
+    concert.city = data.Venue;
+    concert.classes = classes;
+    concert.zones = zones;
+    concert.detailLoaded = true;
+
+    return concert;
+
+  } catch (error) {
+    console.error('Load concert details:', error);
+    throw error;
+  }
+}

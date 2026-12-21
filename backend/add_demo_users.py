@@ -12,8 +12,8 @@ cur.execute(
     "INSERT IGNORE INTO USER_ACCOUNT (UserID,Email,PasswordHash,Role) VALUES (%s,%s,%s,%s)",
     ("U103", "admin@concert.vn", h, "Administrator"))
 cur.execute(
-    "INSERT IGNORE INTO CUSTOMER (CustomerID,UserID,FullName,PhoneNumber) VALUES (%s,%s,%s,%s)",
-    ("C102", "U102", "Nguyễn Văn A", "0901234567"))
+    "INSERT IGNORE INTO CUSTOMER (CustomerID,UserID,FullName) VALUES (%s,%s,%s)",
+    ("C102", "U102", "Nguyễn Văn A"))
 conn.commit()
 
 cur.execute(

@@ -17,7 +17,6 @@ CREATE TABLE CUSTOMER (
     CustomerID   VARCHAR(20) NOT NULL,
     UserID       VARCHAR(20) NOT NULL,
     FullName     VARCHAR(50) NOT NULL,
-    PhoneNumber  VARCHAR(20) NOT NULL,
     CONSTRAINT PK_CUSTOMER PRIMARY KEY (CustomerID),
     CONSTRAINT UK_CUSTOMER_User UNIQUE (UserID),   -- 1 tài khoản = 1 khách hàng
     CONSTRAINT FK_CUSTOMER_USER FOREIGN KEY (UserID) REFERENCES USER_ACCOUNT (UserID)
@@ -31,8 +30,9 @@ CREATE TABLE CONCERT (
     Artist       VARCHAR(100) NOT NULL,
     StartTime    DATETIME     NOT NULL,
     Status       VARCHAR(20)  NOT NULL,
+    Poster       LONGTEXT     NULL,
     CONSTRAINT PK_CONCERT PRIMARY KEY (ConcertID),
-    CONSTRAINT CK_CONCERT_Status CHECK (Status IN ('Upcoming','OnSale','SoldOut','Cancelled','Finished')),
+    CONSTRAINT CK_CONCERT_Status CHECK (Status IN ('Draft','Upcoming','OnSale','SoldOut','Cancelled','Finished')),
     INDEX IX_CONCERT_Status_Start (Status, StartTime)   
 );
 
@@ -295,7 +295,6 @@ CREATE TABLE IF NOT EXISTS AUTH_OTP (
     Purpose         VARCHAR(20) NOT NULL,
     OTPHash         CHAR(64) NOT NULL,
     FullName        VARCHAR(50) NULL,
-    PhoneNumber     VARCHAR(20) NULL,
     PasswordHash    VARCHAR(255) NULL,
     ExpiresAt       DATETIME NOT NULL,
     Attempts        INT NOT NULL DEFAULT 0,

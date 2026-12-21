@@ -3,7 +3,7 @@
 // ---------- Lưu trữ (localStorage, key enc_ad) ----------
 const adStore = () => J(LS, 'enc_ad', {});
 const adSave = patch => W(LS, 'enc_ad', {...adStore(), ...patch});
-const adConcertList = () => adStore().concerts || JSON.parse(JSON.stringify(AD_CONCERTS));
+const adConcertList = () => adStore().concerts || [];
 const adSettings = () => ({...AD_SETTINGS0, ...(adStore().settings || {})});
 
 // ---------- Định dạng ----------

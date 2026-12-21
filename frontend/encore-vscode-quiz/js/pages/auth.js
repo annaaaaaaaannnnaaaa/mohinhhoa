@@ -13,7 +13,7 @@ function signup() {
   const e = SS.getItem('enc_err') || '';
   SS.removeItem('enc_err');
   return `<div class="auth"><div class="art" style="background-image:url(assets/crowd.jpg)"></div><form id="sf"><h1>${t('reg')}</h1><p class="sub">${t('rsub')}</p>
-<label>${t('fn')}</label><input class="in" name="n" placeholder="Nguyễn Văn A"><label>Email</label><input class="in" name="e" placeholder="nguoimua@gmail.com"><label>${t('ph')}</label><input class="in" name="ph" placeholder="0901234567">
+<label>${t('fn')}</label><input class="in" name="n" placeholder="Nguyễn Văn A"><label>Email</label><input class="in" name="e" placeholder="nguoimua@gmail.com">
 <label>${t('pw')}</label><input class="in" name="p" type="password" minlength="8" required><label>${t('cp')}</label><input class="in" name="p2" type="password" minlength="8" required><div id="otpBox" style="display:none"><label>Verification code</label><input class="in" name="otp" inputmode="numeric" maxlength="6" placeholder="6-digit code"></div><br><br><button id="signupSubmit" class="btn" style="width:100%">${t('ca')}</button>
 ${e?`<div class="err">⚠ ${e}</div>`:''}<p class="foot">${t('has')} <a class="lnk" href="#/login">${t('li')}</a></p></form></div>`
 }
@@ -37,7 +37,6 @@ async function apiLogin(email, password) {
     email: json.user.email,
     role: json.user.role,
     name: acc.name || json.user.email,
-    phone: acc.phone || ''
   };
 }
 

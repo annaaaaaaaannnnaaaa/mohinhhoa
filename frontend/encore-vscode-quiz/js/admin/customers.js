@@ -149,11 +149,6 @@ function aduDetail() {
 
     <div class="d2">
       <div>
-        <span class="mu s">Phone</span>
-        <b>${adEsc(c.phone || '-')}</b>
-      </div>
-
-      <div>
         <span class="mu s">Member since</span>
         <b>${aduDate(c.since)}</b>
       </div>
@@ -253,7 +248,6 @@ function aduMapCustomers(data) {
     id: String(c.CustomerID || ''),
     n: c.FullName || 'Unknown customer',
     e: c.Email || '',
-    phone: c.PhoneNumber || '',
     o: Number(c.TotalOrders || 0),
     t: Number(c.TotalTickets || 0),
     spent: Number(c.TotalSpent || 0),
@@ -351,7 +345,6 @@ function adbCustomers() {
       'Customer ID',
       'Name',
       'Email',
-      'Phone',
       'Orders',
       'Tickets',
       'Total spent',
@@ -362,7 +355,6 @@ function adbCustomers() {
       c.id,
       c.n,
       c.e,
-      c.phone,
       c.o,
       c.t,
       c.spent,

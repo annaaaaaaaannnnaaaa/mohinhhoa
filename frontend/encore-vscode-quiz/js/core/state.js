@@ -6,7 +6,11 @@ const orders = () => J(LS, 'enc_orders', []);
 
 const soldLocal = () => J(LS, 'enc_sold', []);
 
-const cc = id => CONCERTS.find(c => c.id === id);
+let API_CONCERTS = [];
+
+const cc = id =>
+  CONCERTS.find(c => c.id === id) ||
+  API_CONCERTS.find(c => c.id === id);
 
 let sel = () => J(SS, 'enc_sel', {cid: null, items: [], end: 0});
 

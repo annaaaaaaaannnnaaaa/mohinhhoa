@@ -26,27 +26,27 @@ INSERT INTO USER_ACCOUNT (UserID, Email, PasswordHash, Role) VALUES
 ('U101', 'ticketchecker@concert.demo', '32768:8:1$rPIlI28XhdGEBci8$263d99dd909a4b26af1b1dfe3e6909da0336e27f7f52a4d821362e5cb657c41c0adf6555b61ed20012d5c8aa15f060a49163b2203e8dd1c5a5bc04b6a1c81730', 'Ticket Checker');
 
 -- 2. CUSTOMER 
-INSERT INTO CUSTOMER (CustomerID, UserID, FullName, PhoneNumber) VALUES
-('C01', 'U001', 'Đàm Thùy Trang', '0384 512 673'),
-('C02', 'U002', 'Nguyễn Uyển Nhi', '0962 774 815'),
-('C03', 'U003', 'Lê An Na', '0708 341 229'),
-('C04', 'U004', 'Đặng Nguyễn Trúc Quỳnh', '0896 552 407'),
-('C05', 'U005', 'Chu Thị Thanh Thúy', '0917 830 664'),
-('C06', 'U006', 'Nguyễn Khánh Huyền', '0823 519 047'),
-('C07', 'U007', 'Đặng Thành An', '0379 662 581'),
-('C08', 'U008', 'Trần Minh Hiếu', '0948 230 715'),
-('C09', 'U009', 'Phạm Bảo Khang', '0835 709 266'),
-('C10', 'U010', 'Nguyễn Thanh Pháp', '0793 144 882'),
-('C11', 'U011', 'Đinh Minh Hiếu', '0326 507 914'),
-('C12', 'U012', 'Nguyễn Trần Minh Ngọc', '0935 820 467'),
-('C13', 'U013', 'Nguyễn Hồng Diệp', '0847 190 356'),
-('C14', 'U014', 'Đỗ Chiều Xuân', '0901 628 473'),
-('C15', 'U015', 'Đào Mai Ly', '0358 409 662'),
-('C16', 'U016', 'Tống Ngọc Huyền', '0814 952 738'),
-('C17', 'U017', 'Nguyễn Hoàng Hải', '0976 311 854'),
-('C18', 'U018', 'Bùi Việt Hoa', '0789 540 123'),
-('C19', 'U019', 'Nguyễn Nguyên Anh', '0397 248 906'),
-('C20', 'U020', 'Bùi Minh Anh', '0923 675 814');
+INSERT INTO CUSTOMER (CustomerID, UserID, FullName) VALUES
+('C01', 'U001', 'Đàm Thùy Trang'),
+('C02', 'U002', 'Nguyễn Uyển Nhi'),
+('C03', 'U003', 'Lê An Na'),
+('C04', 'U004', 'Đặng Nguyễn Trúc Quỳnh'),
+('C05', 'U005', 'Chu Thị Thanh Thúy'),
+('C06', 'U006', 'Nguyễn Khánh Huyền'),
+('C07', 'U007', 'Đặng Thành An'),
+('C08', 'U008', 'Trần Minh Hiếu'),
+('C09', 'U009', 'Phạm Bảo Khang'),
+('C10', 'U010', 'Nguyễn Thanh Pháp'),
+('C11', 'U011', 'Đinh Minh Hiếu'),
+('C12', 'U012', 'Nguyễn Trần Minh Ngọc'),
+('C13', 'U013', 'Nguyễn Hồng Diệp'),
+('C14', 'U014', 'Đỗ Chiều Xuân'),
+('C15', 'U015', 'Đào Mai Ly'),
+('C16', 'U016', 'Tống Ngọc Huyền'),
+('C17', 'U017', 'Nguyễn Hoàng Hải'),
+('C18', 'U018', 'Bùi Việt Hoa'),
+('C19', 'U019', 'Nguyễn Nguyên Anh'),
+('C20', 'U020', 'Bùi Minh Anh');
 
 -- 3. CONCERT 
 INSERT INTO CONCERT (ConcertID, ConcertName, Venue, Artist, StartTime, Status) VALUES

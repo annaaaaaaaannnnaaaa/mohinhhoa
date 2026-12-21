@@ -16,14 +16,13 @@ const T = {
     "reg": "Sign up",
     "rsub": "Create an account for a seamless ticket-buying experience.",
     "fn": "Full name",
-    "ph": "Phone number",
     "cp": "Confirm password",
     "ca": "Create Account",
     "has": "Already have an account?",
     "li": "Log in",
     "dup": "This email is already registered",
     "mis": "Passwords do not match",
-    "inv": "Please fill in all fields with a valid email and phone number"
+    "inv": "Please fill in all fields with a valid email"
   },
   "vi": {
     "login": "Đăng nhập",
@@ -42,7 +41,6 @@ const T = {
     "reg": "Đăng ký",
     "rsub": "Tạo tài khoản để trải nghiệm mua vé nhanh chóng",
     "fn": "Họ và tên",
-    "ph": "Số điện thoại",
     "cp": "Xác nhận mật khẩu",
     "ca": "Đăng ký tài khoản",
     "has": "Đã có tài khoản?",

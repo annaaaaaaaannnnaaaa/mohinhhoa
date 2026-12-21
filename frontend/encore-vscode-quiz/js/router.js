@@ -1,4 +1,4 @@
-function route() {
+async function route() {
   clearInterval(tmr);
   const h = location.hash.slice(2).split('/');
   const r = h[0] || 'home';
@@ -17,7 +17,15 @@ function route() {
     return location.hash = '#/login'
   }
   try {
-    A.innerHTML = ({home, login, signup, forgot, queue, seats, checkout, success, tickets, help}[r] || home)(h[1], h[2]);
+    if (r === 'home' || r === 'queue' || r === 'seats' || r === 'tickets') {
+  await loadPublicConcerts();
+}
+
+if (r === 'queue' || r === 'seats') {
+  await loadPublicConcertDetail(h[1]);
+}
+
+    A.innerHTML = await ({home, login, signup, forgot, queue, seats, checkout, success, tickets, help}[r] || home)(h[1], h[2]);
     window.scrollTo(0, 0);
     bind(r, h[1])
   } catch (e) {
@@ -72,13 +80,14 @@ function bind(r, id) {
       e.preventDefault();
       const f = e.target;
       const em = f.e.value.trim().toLowerCase();
-      const phone = f.ph.value.replace(/\s/g, '');
-      if (!f.n.value.trim() || !/^\S+@\S+\.\S+$/.test(em) || !/^0\d{9}$/.test(phone) || f.p.value.length < 8) return fail('Check your name, email, phone number and password (minimum 8 characters).');
+      if (!f.n.value.trim() || !/^\S+@\S+\.\S+$/.test(em) || f.p.value.length < 8) {
+      return fail('Check your name, email and password (minimum 8 characters).');
+      }
       if (f.p.value !== f.p2.value) return fail(t('mis'));
       const button = $('#signupSubmit'); button.disabled = true;
       try {
         if (stage === 'details') {
-          const result = await authPost('/api/auth/register/send-otp', {fullName:f.n.value.trim(), email:em, phone, password:f.p.value});
+          const result = await authPost('/api/auth/register/send-otp', {fullName:f.n.value.trim(), email:em, password:f.p.value});
           stage = 'verify'; $('#otpBox').style.display = 'block'; button.textContent = 'Verify email and create account';
           toast(result.message);
         } else {
