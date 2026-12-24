@@ -52,30 +52,9 @@ INSERT INTO CUSTOMER (CustomerID, UserID, FullName) VALUES
 INSERT INTO CONCERT (ConcertID, ConcertName, Venue, Artist, StartTime, Status) VALUES
 ('CON01', 'ARIRANG WORLD TOUR', 'Rajamangla Stadium, Bangkok', 'BTS', '2026-12-05 19:00:00', 'OnSale'),
 ('CON02', 'SKYNOTE', 'VEC, Hanoi', 'Quốc Thiên', '2026-11-22 19:00:00', 'OnSale'),
-('CON03', 'Sketech a Rose', 'SECC, Ho Chi Minh', 'Hà Anh Tuấn', '2027-05-01 19:00:00', 'Upcoming');
+('CON03', 'Sketech a Rose', 'SECC, Ho Chi Minh', 'Hà Anh Tuấn', '2027-05-01 19:00:00', 'OnSale');
 
--- 4. TICKET_QUEUE 
-INSERT INTO TICKET_QUEUE (QueueID, CustomerID, ConcertID, QueueStatus) VALUES
-(1, 'C01', 'CON01', 'Admitted'),
-(2, 'C02', 'CON01', 'Admitted'),
-(3, 'C03', 'CON01', 'Admitted'),
-(4, 'C04', 'CON01', 'Admitted'),
-(5, 'C05', 'CON01', 'Admitted'),
-(6, 'C06', 'CON01', 'Admitted'),
-(7, 'C07', 'CON01', 'Admitted'),
-(8, 'C08', 'CON02', 'Admitted'),
-(9, 'C09', 'CON02', 'Admitted'),
-(10, 'C10', 'CON02', 'Admitted'),
-(11, 'C11', 'CON01', 'Waiting'),
-(12, 'C12', 'CON01', 'Waiting'),
-(13, 'C13', 'CON01', 'Waiting'),
-(14, 'C14', 'CON01', 'Waiting'),
-(15, 'C15', 'CON01', 'Waiting'),
-(16, 'C16', 'CON01', 'Waiting'),
-(17, 'C17', 'CON02', 'Waiting'),
-(18, 'C18', 'CON02', 'Waiting'),
-(19, 'C19', 'CON02', 'Waiting'),
-(20, 'C20', 'CON02', 'Waiting');
+
 
 -- 5. TICKET_CLASS 
 INSERT INTO TICKET_CLASS (ClassID, ConcertID, ClassName, Price, ColorCode) VALUES
@@ -4998,3 +4977,8 @@ INSERT INTO TICKET (TicketID, BillitemID, UniqueCode, CheckinStatus) VALUES
 ('T021', 'BI023', 'LKLE8U2F', 'NotCheckedIn'),
 ('T022', 'BI025', 'SPMVYCOH', 'NotCheckedIn'),
 ('T023', 'BI026', '7BT4Q1GZ', 'NotCheckedIn');
+
+-- Service fee per ticket and venue layout of the sample concerts (fresh local database only)
+UPDATE CONCERT SET ServiceFee = 25000, VenueType = 'Stadium' WHERE ConcertID = 'CON01';
+UPDATE CONCERT SET ServiceFee = 25000, VenueType = 'Arena'   WHERE ConcertID = 'CON02';
+UPDATE CONCERT SET ServiceFee = 25000, VenueType = 'Theater' WHERE ConcertID = 'CON03';

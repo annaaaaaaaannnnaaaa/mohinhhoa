@@ -7,12 +7,16 @@ function checkout(id) {
     return '';
   }
 
+  if (!c) { location.hash = '#/'; return ''; }
+  // show the current database prices; the server rejects any other total
+  S.items.forEach(x => { x.price = c.classes[x.cls]?.p ?? x.price; });
+  W(SS, 'enc_sel', S);
   const sub = S.items.reduce((a, b) => a + b.price, 0);
   const fee = S.items.length * c.fee;
   const cl = {};
 
   S.items.forEach(x => {
-    (cl[x.cls] = cl[x.cls] || []).push(x);
+    (cl[x.cn] = cl[x.cn] || []).push(x);
   });
 
   return hdr('d') + `<div class="wrap">
@@ -30,15 +34,14 @@ function checkout(id) {
 
         ${Object.entries(cl).map(([k, a]) => `
           <div class="tot">
-            <span>${a.length} × ${k} - Tickets (${a.map(x => x.row + x.n).join(', ')})</span>
+            <span>${a.length} × ${k} @ ${money(a[0].price)} (${a.map(x => x.row + x.n).join(', ')})</span>
             <b>${(a.length * a[0].price).toLocaleString('de-DE')}</b>
           </div>
         `).join('')}
 
-        <div class="tot">
-          <span>Service fee (${c.fee.toLocaleString('de-DE')} ₫ / ticket)</span>
-          <b>${fee.toLocaleString('de-DE')}</b>
-        </div>
+        <div class="tot"><span>Quantity</span><b>${S.items.length}</b></div>
+        <div class="tot"><span>Subtotal (tickets)</span><b>${money(sub)}</b></div>
+        <div class="tot"><span>Service fee (${money(c.fee)} × ${S.items.length})</span><b>${money(fee)}</b></div>
 
         <b>Payment method</b>
         <div class="demo">◉ Demo payment — No real money charged</div>
@@ -128,19 +131,18 @@ function ctimer(id) {
           Authorization: 'Bearer ' + token
         },
         body: JSON.stringify({
-          ConcertID: c.dbDynamic
-  ? c.code
-  : ({
-      arirang: 'CON01',
-      skynote: 'CON02',
-      sketch: 'CON03'
-    })[id],
+          ConcertID: c.code,
+          ExpectedTotal: S.items.reduce((a, x) => a + x.price, 0) + S.items.length * c.fee,
           HoldIDs: holdIds
         })
       });
 
       const json = await res.json();
 
+      if (json.code === 'PRICE_CHANGED') {
+        toast(json.message);
+        return route();
+      }
       if (!res.ok || !json.success) {
         throw new Error(json.message || 'Payment failed');
       }
@@ -163,6 +165,7 @@ function ctimer(id) {
           zone: selected.zone,
           zl: ticket.ZoneName || selected.zl,
           cls: selected.cls,
+          cn: selected.cn,
           row: ticket.RowNumber || selected.row,
           n: Number(ticket.SeatNumber || selected.n),
           price: Number(ticket.UnitPrice),
@@ -194,11 +197,6 @@ function ctimer(id) {
 
       W(LS, 'enc_orders', orders().concat(ord));
 
-      W(
-        LS,
-        'enc_sold',
-        soldLocal().concat(S.items.map(x => id + '|' + x.key))
-      );
 
       W(SS, 'enc_sel', {
         cid: null,
@@ -251,7 +249,7 @@ function success(oid) {
 
         <div class="ev">
           <div class="hd" style="background-image:${bg}">
-            <small>Live Music • 2026</small>
+            <small>Live Music • ${c.date.slice(0, 4)}</small>
             <h2>${c.title}</h2>
             <small>Unforgettable moment</small>
           </div>
@@ -259,20 +257,18 @@ function success(oid) {
           <div style="padding:20px 24px;display:flex;gap:50px">
             <div>
               <small class="sub">Time</small><br>
-              <b>${c.time} • ${fmtDate(c.date)}</b><br>
-              <small class="sub">Open at ${c.doors}</small>
+              <b>${c.time} • ${fmtDate(c.date)}</b>
             </div>
 
             <div>
               <small class="sub">Address</small><br>
-              <b>${c.venue}</b><br>
-              <small class="sub">${c.addr}</small>
+              <b>${c.venue}</b>
             </div>
           </div>
 
           <div class="sel" style="margin:0 24px">
             <div>
-              <b>${a.cls} • ${a.zl}</b>
+              <b>${a.cn} • ${a.zl}</b>
               <small>
                 Row ${a.row} · Seats ${o.items.map(x => x.n).join(', ')}
               </small>
@@ -308,7 +304,7 @@ function success(oid) {
           <hr style="border-color:var(--b)">
 
           <div class="tot">
-            <span>${a.cls} × ${o.items.length} tickets</span>
+            <span>Tickets × ${o.items.length}</span>
             <b>${o.sub.toLocaleString('de-DE')} ₫</b>
           </div>
 

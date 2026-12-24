@@ -1,29 +1,41 @@
 //  ADMIN – Ticket check-in
 const ADK = {
-  key: 'arirang',
+  key: '',          // selected ConcertID
+  concerts: [],
   gate: 'Gate A',
   token: '',
   res: null,
   scan: 0,
   stats: null
 };
-function adCkTitle(key) {
-  const concert = adConcertList().find(c => c.key === key);
-
-  if (key === 'arirang') {
-    return 'Arirang World Tour 2026';
+function adCkTitle(id) {
+  return ADK.concerts.find(c => c.ConcertID === id)?.ConcertName || id || '-';
+}
+const adCkOptions = () => ADK.concerts.map(c =>
+  `<option value="${adEsc(c.ConcertID)}" ${c.ConcertID === ADK.key ? 'selected' : ''}>${adEsc(c.ConcertName)} · ${adEsc(c.StartTime.slice(0, 10))}</option>`
+).join('') || '<option value="">No concerts</option>';
+async function adCkLoadConcerts() {
+  try {
+    const res = await fetch('/api/checkin/concerts', {headers: {Authorization: 'Bearer ' + localStorage.getItem('enc_token')}});
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json.message || 'Cannot load concerts');
+    ADK.concerts = json.data;
+    if (!ADK.concerts.some(c => c.ConcertID === ADK.key)) ADK.key = ADK.concerts[0]?.ConcertID || '';
+    if ($('#kc')) $('#kc').innerHTML = adCkOptions();
+    adCkLoadStats();
+  } catch (error) {
+    console.error('Check-in concerts:', error);
+    toast(error.message);
   }
-
-  return concert?.title || key || '-';
 }
 function adCkResult() {
   const r = ADK.res;
-  if (!r) return `<div class="res none"><span class="mu">Enter a ticket token or click the scan area, then choose Validate ticket.</span></div>`;
+  if (!r) return `<div class="res none"><span class="mu">Enter a ticket code, then choose Verify ticket.</span></div>`;
   const f = r.f || {}, title = f.key ? adCkTitle(f.key) : '—';
   const fields = `<div class="fl"><div><small>Holder</small><b>${adEsc(f.holder || 'Unknown')}</b></div><div><small>Ticket ID</small><b>${adEsc(r.token)}</b></div><div><small>Concert</small><b>${adEsc(title)}</b></div><div><small>Seat</small><b>${adEsc(f.seat || '—')}</b></div></div>`;
   const ico = {valid: '✓', done: '✓', dup: '!', invalid: '✕'}[r.kind];
   const head = {valid: 'VALID TICKET', done: 'CHECKED IN', dup: 'ALREADY CHECKED IN', invalid: 'INVALID TICKET'}[r.kind];
-  const side = {valid: 'Not yet checked in', done: 'Checked in at '+r.at, dup: 'Duplicate scan', invalid: r.reason}[r.kind];
+  const side = {valid: 'Not yet checked in', done: 'Checked in at '+r.at, dup: 'Already used', invalid: r.reason}[r.kind];
   const btns = r.kind == 'valid' ? `<button type="button" class="ab gr" id="kok">Confirm check-in</button><button type="button" class="ab" id="kno">Reject</button>`
     : r.kind == 'done' ? `<button type="button" class="ab" id="kno">Next ticket</button>` : `<button type="button" class="ab" id="kno">Dismiss</button>`;
   return `<div class="res ${r.kind}"><div class="rh"><b><i class="ic">${ico}</i>${head}</b><span>${adEsc(side)}</span></div>${r.kind == 'invalid' && !r.f ? `<div class="fl one"><div><small>Ticket ID</small><b>${adEsc(r.token)}</b></div></div>` : fields}<div class="btns l">${btns}</div></div>`
@@ -31,8 +43,7 @@ function adCkResult() {
 
 
 async function adCkLoadStats() {
-  const concertId = Object.keys(AD_API_KEY)
-    .find(id => AD_API_KEY[id] === ADK.key);
+  const concertId = ADK.key;
 
   if (!concertId) return;
 
@@ -122,12 +133,10 @@ function adCkRight() {
 
 function adpCheckin() {
   if (ADK.res === undefined) ADK.res = null;
-  const cons = adConcertList().filter(c => c.key);
-  return `<div class="ad-top"><div><h1>Ticket check-in</h1><p class="sub">Validate entries at the venue gate in real time.</p></div><div class="acts"><select class="ai" id="kc" style="width:251px" aria-label="Concert">${cons.map(c => `<option value="${c.key}" ${c.key==ADK.key?'selected':''}>${adEsc(c.key == 'arirang' ? 'Arirang World Tour 2026' : c.title)}</option>`).join('')}</select>
+  return `<div class="ad-top"><div><h1>Ticket check-in</h1><p class="sub">Validate entries at the venue gate in real time.</p></div><div class="acts"><select class="ai" id="kc" style="width:251px" aria-label="Concert">${adCkOptions()}</select>
 <select class="ai" id="kg" style="width:97px" aria-label="Gate">${['Gate A', 'Gate B', 'Gate C'].map(g => `<option ${g==ADK.gate?'selected':''}>${g}</option>`).join('')}</select></div></div>
-<div class="grid2 st ck"><div class="ad-card"><h3>Scan or enter ticket token</h3>
-<div class="scan" id="scan" role="button" tabindex="0" title="Click to simulate a scan"><i class="c1"></i><i class="c2"></i><i class="c3"></i><i class="c4"></i><div class="box"><u></u></div><span>Align the QR code within the frame</span></div>
-<div class="tkrow"><input class="ai" id="tk" value="${adEsc(ADK.token)}" placeholder="TKT-XXXX-0000" aria-label="Ticket token" autocomplete="off"><button type="button" class="ab pu" id="kv">Validate ticket</button></div>
+<div class="grid2 st ck"><div class="ad-card"><h3>Enter ticket code</h3>
+<div class="tkrow"><input class="ai" id="tk" value="${adEsc(ADK.token)}" placeholder="Ticket code" aria-label="Ticket code" autocomplete="off"><button type="button" class="ab pu" id="kv">Verify ticket</button></div>
 <div id="kres">${adCkResult()}</div></div><div class="col" id="kright">${adCkRight()}</div></div>`
 }
 
@@ -146,8 +155,7 @@ function adCkBindRes() {
     try {
       const authToken = localStorage.getItem('enc_token');
 
-      const concertId = Object.keys(AD_API_KEY)
-        .find(id => AD_API_KEY[id] === ADK.key);
+      const concertId = ADK.key;
 
       const res = await fetch('/api/checkin/confirm', {
         method: 'POST',
@@ -268,11 +276,10 @@ async function adCkValidate() {
   const token = $('#tk').value.trim();
 
   if (!token) {
-    return toast('Enter or scan a ticket token');
+    return toast('Enter a ticket code');
   }
 
-  const concertId = Object.keys(AD_API_KEY)
-    .find(id => AD_API_KEY[id] === ADK.key);
+  const concertId = ADK.key;
 
   if (!concertId) {
     return toast('Cannot identify selected concert');
@@ -303,7 +310,7 @@ async function adCkValidate() {
 
       const f = {
         holder: d.HolderName || 'Unknown',
-        key: AD_API_KEY[d.ConcertID] || ADK.key,
+        key: d.ConcertID || ADK.key,
         seat: `${d.ClassName || d.ZoneName || ''} · Row ${d.RowNumber || ''} · Seat ${d.SeatNumber || ''}`,
         real: true,
         checked: true
@@ -341,7 +348,7 @@ async function adCkValidate() {
 
     const f = {
       holder: d.HolderName,
-      key: AD_API_KEY[d.ConcertID] || ADK.key,
+      key: d.ConcertID || ADK.key,
       seat: `${d.ClassName || d.ZoneName} · Row ${d.RowNumber} · Seat ${d.SeatNumber}`,
       real: true,
       checked: d.CheckinStatus === 'CheckedIn'
@@ -364,6 +371,7 @@ async function adCkValidate() {
 function adbCheckin() {
   $('#kc').onchange = e => {
     ADK.key = e.target.value;
+    ADK.token = '';
     ADK.res = null;
     ADK.stats = null;
     adRefresh();
@@ -373,19 +381,7 @@ function adbCheckin() {
   $('#tk').onkeydown = e => {
     if (e.key == 'Enter') adCkValidate()
   };
-  const scan = () => {
-  toast('QR scanning is not available yet. Please enter the ticket code manually.');
-};
-
-$('#scan').onclick = scan;
-
-$('#scan').onkeydown = e => {
-  if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault();
-    scan();
-  }
-};
   adCkBindRes();
   adCkBindLog();
-  adCkLoadStats();
+  adCkLoadConcerts();
 }

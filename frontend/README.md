@@ -33,7 +33,6 @@ encore-vscode/
 │  ├─ pages/
 │  │  ├─ home.js              # trang chủ
 │  │  ├─ auth.js              # đăng nhập / đăng ký
-│  │  ├─ queue.js             # xác minh + phòng chờ
 │  │  ├─ seatmap.js           # vẽ seat map (ring / fan / hall) + sơ đồ ghế
 │  │  ├─ booking.js           # chọn ghế + panel Your booking
 │  │  ├─ checkout.js          # thanh toán mô phỏng + thành công

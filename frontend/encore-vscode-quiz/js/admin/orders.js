@@ -196,7 +196,6 @@ function adpOrders() {
     ${stat('#2fd5a0', 'Paid', adNum(count('Paid')), percent(count('Paid')))}
     ${stat('#ffb95a', 'Pending', adNum(count('Pending')), percent(count('Pending')))}
     ${stat('#ff6b7d', 'Failed', adNum(count('Failed')), percent(count('Failed')))}
-    ${stat('#9aa6bd', 'Refunded', adNum(count('Refunded')), percent(count('Refunded')))}
   </div>
 
   <div class="filters">
@@ -209,7 +208,7 @@ function adpOrders() {
     </select>
 
     <select class="ai" id="os" style="width:145px">
-      ${opt(['All statuses', 'Paid', 'Pending', 'Failed', 'Refunded'], ADO.status)}
+      ${opt(['All statuses', 'Paid', 'Pending', 'Failed'], ADO.status)}
     </select>
 
     <select class="ai" id="od" style="width:193px">
@@ -232,12 +231,7 @@ function adOrdDetail(id) {
   const o = adAllOrders().find(x => x.id == id);
   if (!o) return;
 
-  const flip = o.status == 'Paid'
-    ? ['Refunded', 'Refund order', 'ab']
-    : o.status == 'Pending'
-      ? ['Paid', 'Mark as paid', 'ab pu']
-      : null;
-
+  const flip = o.status == 'Pending' ? ['Paid', 'Mark as paid', 'ab pu'] : null;
   const m = adModal(
     'Order ' + o.id,
 
@@ -408,8 +402,7 @@ async function adbOrders() {
 
       return stat('#2fd5a0', 'Paid', adNum(count('Paid')), percent(count('Paid'))) +
         stat('#ffb95a', 'Pending', adNum(count('Pending')), percent(count('Pending'))) +
-        stat('#ff6b7d', 'Failed', adNum(count('Failed')), percent(count('Failed'))) +
-        stat('#9aa6bd', 'Refunded', adNum(count('Refunded')), percent(count('Refunded')));
+        stat('#ff6b7d', 'Failed', adNum(count('Failed')), percent(count('Failed')));
     })();
 
     // Cập nhật danh sách concert

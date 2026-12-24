@@ -31,34 +31,14 @@ CREATE TABLE CONCERT (
     StartTime    DATETIME     NOT NULL,
     Status       VARCHAR(20)  NOT NULL,
     Poster       LONGTEXT     NULL,
+    VenueType    VARCHAR(20)   NOT NULL DEFAULT 'Theater',
+    ServiceFee   DECIMAL(15,2) NOT NULL DEFAULT 0,   -- per ticket (VND)
+    CONSTRAINT CK_CONCERT_Venue CHECK (VenueType IN ('Theater','Arena','Stadium')),
+    CONSTRAINT CK_CONCERT_Fee CHECK (ServiceFee >= 0),
     CONSTRAINT PK_CONCERT PRIMARY KEY (ConcertID),
-    CONSTRAINT CK_CONCERT_Status CHECK (Status IN ('Draft','Upcoming','OnSale','SoldOut','Cancelled','Finished')),
+    CONSTRAINT CK_CONCERT_Status CHECK (Status IN ('Draft','OnSale','SoldOut','Cancelled','Finished')),
     INDEX IX_CONCERT_Status_Start (Status, StartTime)   
 );
-
--- 4. TICKET_QUEUE
-CREATE TABLE TICKET_QUEUE (
-    QueueID      INT         NOT NULL AUTO_INCREMENT,
-    CustomerID   VARCHAR(20) NOT NULL,
-    ConcertID    VARCHAR(20) NOT NULL,
-    QueueStatus  VARCHAR(20) NOT NULL DEFAULT 'Waiting',
-
-    -- 1 khi lÆ°á»£t xáº¿p hÃ ng cÃ²n hiá»‡u lá»±c, NULL khi Ä‘Ã£ káº¿t thÃºc
-    ActiveKey    TINYINT GENERATED ALWAYS AS
-                 (IF(QueueStatus IN ('Waiting','Admitted'), 1, NULL)) STORED,
-
-    CONSTRAINT PK_TICKET_QUEUE PRIMARY KEY (QueueID),
-    CONSTRAINT FK_QUEUE_CUSTOMER FOREIGN KEY (CustomerID)
-        REFERENCES CUSTOMER (CustomerID),
-    CONSTRAINT FK_QUEUE_CONCERT FOREIGN KEY (ConcertID)
-        REFERENCES CONCERT (ConcertID),
-    CONSTRAINT CK_QUEUE_Status
-        CHECK (QueueStatus IN ('Waiting','Admitted')),
-
-    -- Má»—i khÃ¡ch chá»‰ cÃ³ 1 lÆ°á»£t xáº¿p hÃ ng Ä‘ang hoáº¡t Ä‘á»™ng cho 1 concert
-    CONSTRAINT UK_QUEUE_OneActive UNIQUE (CustomerID, ConcertID, ActiveKey)
-);
-
 
 -- 5. TICKET_CLASS -----------------------------------------------------
 CREATE TABLE TICKET_CLASS (
@@ -123,7 +103,7 @@ CREATE TABLE SEAT_HOLD (
     CONSTRAINT CK_HOLD_Status CHECK (HoldStatus IN ('Active','Expired','Confirmed','Cancelled')),
     -- Thá»i gian giá»¯ khÃ´ng quÃ¡ 10 phÃºt
     CONSTRAINT CK_HOLD_Time CHECK (ExpiresAt > HeldAt
-                                   AND ExpiresAt <= HeldAt + INTERVAL 30 MINUTE),
+                                   AND ExpiresAt <= HeldAt + INTERVAL 10 MINUTE),
     CONSTRAINT UK_HOLD_OneActivePerSeat UNIQUE (ActiveSeat),
     INDEX IX_HOLD_Expire (HoldStatus, ExpiresAt)
 );

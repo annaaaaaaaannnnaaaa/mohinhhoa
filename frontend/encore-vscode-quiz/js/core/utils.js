@@ -34,6 +34,7 @@ const range = (r, a, b) => {
   return o
 };
 
+const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch]));
 function toast(m) {
   const e = $('#toast');
   e.textContent = m;

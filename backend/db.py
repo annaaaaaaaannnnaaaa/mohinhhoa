@@ -9,7 +9,7 @@ import threading
 
 BASE_DIR = Path(__file__).resolve().parent
 
-load_dotenv(BASE_DIR / ".env", override=True)
+load_dotenv(BASE_DIR / ".env")  # real environment variables (Render) win
 
 # Shared connection pool
 _connection_pool = None
@@ -29,6 +29,7 @@ def get_db_connection():
                     "user": os.getenv("DB_USER"),
                     "password": os.getenv("DB_PASSWORD"),
                     "database": os.getenv("DB_NAME"),
+                    "time_zone": "+00:00",  # all server-side timestamps are UTC
                 }
 
                 if os.getenv("DB_SSL") == "1":

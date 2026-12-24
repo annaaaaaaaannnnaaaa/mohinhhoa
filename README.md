@@ -1,19 +1,7 @@
-# Ticketing System
+# Encore – concert ticketing
+- `backend/` Flask API (`app.py`, `auth.py`), TiDB/MySQL through `db.py`. Config: `backend/.env.example`.
+- `frontend/encore-vscode-quiz/` static site served by Flask.
+- `database/` `schema_cloud.sql` (TiDB), `schema.sql` (local MySQL), `migrate.py` (upgrade existing data).
+- Deployment and Gmail OTP setup: `docs/DEPLOY_GMAIL.md`.
 
-## Project Overview
-A web-based ticketing system that allows customers to browse events, purchase tickets, and receive electronic tickets.
-
-## Technology Stack
-- Frontend: HTML, CSS, JavaScript
-- Backend: Python Flask
-- Database: MySQL
-
-## Project Structure
-- `frontend/`: User interface
-- `backend/`: Flask API and business logic
-- `database/`: SQL schema and sample data
-- `tests/`: Test cases and testing results
-- `docs/`: Project documentation
-
-## Team Workflow
-Each member is responsible for their assigned module. Code must be tested before being merged into the main branch.
+Run locally: `pip install -r backend/requirements.txt && python backend/app.py`

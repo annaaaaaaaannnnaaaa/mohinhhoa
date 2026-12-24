@@ -58,7 +58,7 @@ select.ai option { background: #131a2d; }
 .p-paid, .p-onsale, .p-valid, .p-active { background: #1f4d40; color: #2fd5a0; }
 .p-pending, .p-new, .p-duplicate { background: #5e4614; color: #ffc247; }
 .p-failed, .p-blocked, .p-invalid { background: #6a2430; color: #ff6b7d; }
-.p-refunded, .p-draft, .p-ended { background: #2a3250; color: #9aa6bd; }
+.p-draft, .p-finished { background: #2a3250; color: #9aa6bd; }
 .p-upcoming, .p-vip { background: #33256a; color: #b9a7ff; }
 
 /* thẻ thống kê */
@@ -208,17 +208,7 @@ select.ai option { background: #131a2d; }
 
 /* Check-in */
 .ck .ad-card:first-child { padding-bottom: 24px; }
-.scan { position: relative; height: 205px; margin: 18px 0 16px; border: 1.5px dashed #26304d; border-radius: 14px; background: #0b0f1e; display: grid; place-items: center; cursor: pointer; overflow: hidden; }
-.scan > span { position: absolute; bottom: 10px; font-size: 12px; color: var(--m); }
-.scan i { position: absolute; width: 30px; height: 30px; border: 3px solid #8d72ff; }
-.scan .c1 { left: 36px; top: 36px; border-right: 0; border-bottom: 0; border-top-left-radius: 4px; }
-.scan .c2 { right: 36px; top: 36px; border-left: 0; border-bottom: 0; border-top-right-radius: 4px; }
-.scan .c3 { left: 36px; bottom: 36px; border-right: 0; border-top: 0; border-bottom-left-radius: 4px; }
-.scan .c4 { right: 36px; bottom: 36px; border-left: 0; border-top: 0; border-bottom-right-radius: 4px; }
-.scan .box { width: 147px; height: 100px; border: 1.5px dashed #556189; border-radius: 6px; position: relative; margin-top: -10px; }
-.scan .box u { position: absolute; left: -12px; right: -12px; top: 50%; height: 2px; background: #8d72ff; animation: sc 2.4s ease-in-out infinite alternate; }
 @keyframes sc { from { top: 12%; } to { top: 88%; } }
-@media (prefers-reduced-motion: reduce) { .scan .box u { animation: none; } }
 .tkrow { display: flex; gap: 14px; margin-bottom: 22px; }
 .tkrow .ai { height: 44px; }
 .res { border-radius: 14px; padding: 18px 22px 20px; border: 1px solid; }

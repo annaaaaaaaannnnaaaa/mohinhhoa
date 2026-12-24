@@ -5,7 +5,6 @@ function login() {
 <div class="seg"><button type="button" data-r="c" class="${role=='c'?'on':''}">${t('cus')}</button><button type="button" data-r="a" class="${role=='a'?'on':''}">${t('adm')}</button></div>
 <label>${t('em')}</label><input class="in" name="e" type="email" autocomplete="username"><label>${t('pw')}</label><input class="in" name="p" type="password" autocomplete="current-password">
 <div class="rm"><span><input type="checkbox" checked> ${t('rem')}</span><a href="#/forgot">${t('fg')}</a></div><button class="btn" style="width:100%">${t('login')}</button>
-${role=='c'?`<div class="or">${t('or')}</div><div class="soc"><button type="button" onclick="toast('Demo only')">Google</button><button type="button" onclick="toast('Demo only')">Apple</button></div>`:''}
 ${e?`<div class="err">⚠ ${e}</div>`:''}<p class="foot">${t('no')} <a class="lnk" href="#/signup">${t('su')}</a></p></form></div>`
 }
 
@@ -32,11 +31,10 @@ async function apiLogin(email, password) {
   const json = await res.json().catch(() => ({}));
   if (!res.ok || !json.success) throw new Error(json.message || t('bad'));
   localStorage.setItem('enc_token', json.token);
-  const acc = ACCOUNTS.find(a => a.email == json.user.email) || {};
   return {
     email: json.user.email,
     role: json.user.role,
-    name: acc.name || json.user.email,
+    name: json.user.name || json.user.email,
   };
 }
 

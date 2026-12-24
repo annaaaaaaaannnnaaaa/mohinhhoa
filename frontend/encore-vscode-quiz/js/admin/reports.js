@@ -327,7 +327,6 @@ function adpReports() {
   ${kpi('Revenue before costs', adrMoney(summary.netRevenue), 'Costs not deducted')}
   ${kpi('Tickets sold', adNum(totalTickets))}
   ${kpi('Avg. ticket price', adrMoney(summary.averageTicketPrice))}
-  ${kpi('Refund rate', '—', 'No refund data')}
 </div>
 
 <div class="grid21">

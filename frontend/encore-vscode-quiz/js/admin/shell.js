@@ -9,7 +9,6 @@ const adSettings = () => ({...AD_SETTINGS0, ...(adStore().settings || {})});
 // ---------- Định dạng ----------
 const adNum = n => Math.round(n).toLocaleString('en-US');
 const adMoney = n => adNum(n)+' ₫';
-const adShort = {arirang: 'Arirang World Tour', skynote: 'Skynote', sketch: 'Sketch A Rose'};
 const adPill = s => `<span class="pill p-${String(s).toLowerCase().replace(/\s/g, '')}">${s}</span>`;
 const adInitials = n => n.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
 const adEsc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));

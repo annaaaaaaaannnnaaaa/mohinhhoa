@@ -155,30 +155,9 @@
   font-weight: 700;
 }
 
-.or {
-  text-align: center;
-  color: var(--m);
-  margin: 20px 0;
-  font-size: 13px;
-}
 
-.soc {
-  display: flex;
-  gap: 14px;
-}
 
-.soc button {
-  flex: 1;
-  padding: 14px;
-  border-radius: 8px;
-  font-weight: 700;
-  background: #000;
-}
 
-.soc button+button {
-  background: #fff;
-  color: #000;
-}
 
 .err {
   background: var(--rd);

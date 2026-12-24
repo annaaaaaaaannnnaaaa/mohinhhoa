@@ -1,14 +1,4 @@
-.queue {
-  max-width: 640px;
-  margin: 30px auto;
-  text-align: center;
-}
 
-.qn {
-  font-size: 90px;
-  font-weight: 800;
-  color: var(--pu);
-}
 
 .done {
   text-align: center;

@@ -1,4 +1,4 @@
-const DATA_VER = '2';   
+const DATA_VER = '3';   
 
 // Dữ liệu đơn/ghế lưu từ bản code cũ (phí sai, cấu trúc cũ) sẽ được dọn một lần
 if (LS.getItem('enc_ver') != DATA_VER) {

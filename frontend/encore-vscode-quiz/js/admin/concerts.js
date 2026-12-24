@@ -35,26 +35,45 @@ ${rows.map(c => `<div class="tr cr ${c.id==sel?'sel':''}" data-id="${c.id}" tabi
 function adcEdit() {
   const d = adcDraft();
   if (!d) return '<h3>Edit concert details</h3><p class="mu s">No concert selected. Create a concert to get started.</p>';
-  const parts = String(d.date || '').match(/^(\d{1,2}) ([A-Za-z]{3}) (\d{4})$/);
-  const mon = {Jan:'01',Feb:'02',Mar:'03',Apr:'04',May:'05',Jun:'06',Jul:'07',Aug:'08',Sep:'09',Oct:'10',Nov:'11',Dec:'12'};
-  const dateValue = parts ? `${parts[3]}-${mon[parts[2]] || '01'}-${String(parts[1]).padStart(2,'0')}` : '';
+  const dateValue = d.startDate || '';
   return `<h3>Edit concert details</h3><p class="mu s">${adEsc(d.id || '')}</p>
 <div class="fg one">
   <div class="f"><label for="ed-title">Concert title</label><input class="ai" id="ed-title" value="${adEsc(d.title || '')}"></div>
   <div class="f"><label for="ed-artist">Artist / performer</label><input class="ai" id="ed-artist" value="${adEsc(d.artist || '')}"></div>
   <div class="f"><label for="ed-venue">Venue</label><input class="ai" id="ed-venue" value="${adEsc(d.venue || '')}"></div>
+  <div class="f"><label for="ed-vtype">Venue type (seat map)</label><select class="ai" id="ed-vtype">${['Theater','Arena','Stadium'].map(v => `<option ${d.venueType==v?'selected':''}>${v}</option>`).join('')}</select></div>
+  <div class="f"><label for="ed-fee">Service fee per ticket (VND)</label><input class="ai" id="ed-fee" type="number" min="0" step="1000" value="${d.fee}"></div>
   <div class="f"><label for="ed-date">Event date</label><input class="ai" id="ed-date" type="date" value="${dateValue}"></div>
   <div class="f"><label for="ed-time">Start time</label><input class="ai" id="ed-time" type="time" value="${adEsc(d.time || '')}"></div>
-  <div class="f"><label for="ed-status">Status</label><select class="ai" id="ed-status">${[['Draft','Draft'],['Upcoming','Upcoming'],['OnSale','On sale'],['SoldOut','Sold out'],['Cancelled','Cancelled'],['Finished','Finished']].map(([v,l])=>`<option value="${v}" ${String(d.status).toLowerCase()==l.toLowerCase() || (v==='OnSale' && d.status==='On sale')?'selected':''}>${l}</option>`).join('')}</select></div>
+  <div class="f"><label for="ed-status">Status</label><select class="ai" id="ed-status">${[['Draft','Draft'],['OnSale','On sale'],['SoldOut','Sold out'],['Cancelled','Cancelled'],['Finished','Finished']].map(([v,l])=>`<option value="${v}" ${String(d.status).toLowerCase()==l.toLowerCase() || (v==='OnSale' && d.status==='On sale')?'selected':''}>${l}</option>`).join('')}</select></div>
   <div class="f"><label for="ed-poster">Replace poster (optional)</label><input class="ai" id="ed-poster" type="file" accept="image/png,image/jpeg"></div>
 </div>
 <div class="btns"><button type="button" class="ab" id="dis">Reload</button><button type="button" class="ab pu" id="sav">Save concert details</button></div>
-<p class="mu s">Changes are saved to the database, not only this browser.</p>`
+<p class="mu s">Changes are saved to the database, not only this browser.</p>
+<div id="ed-map"></div>`
 }
 
+// Saved seat map, drawn with the same renderer the customer uses
+async function adcMapPreview(d) {
+  try {
+    const res = await fetch(`/api/admin/concerts/${encodeURIComponent(d.id)}`, {headers: {Authorization: 'Bearer ' + localStorage.getItem('enc_token')}});
+    const json = await res.json();
+    if (!res.ok || !json.success || ADC.draft?.id !== d.id) return;
+    const colors = Object.fromEntries(json.data.Classes.map(c => [c.ClassID, c]));
+    const draw = () => {
+      const box = $('#ed-map');
+      if (box) box.innerHTML = `<p class="mu s">Seat map · ${$('#ed-vtype').value}</p>` + venueMap($('#ed-vtype').value, json.data.Zones.map(z =>
+        ({id: z.ZoneID, name: z.ZoneName, sub: z.SeatCount + ' seats', color: colors[z.ClassID]?.ColorCode || '#7b51fc'})));
+    };
+    if ($('#ed-vtype')) $('#ed-vtype').onchange = draw;
+    draw();
+  } catch (error) {
+    console.error('Seat map preview:', error);
+  }
+}
 function adpConcerts() {
   return `<div class="ad-top"><div><h1>Concert management</h1><p class="sub">Create, edit and monitor concerts and seat availability.</p></div><div class="acts"><a class="ab pu" href="#/admin/concerts/new">+ New concert</a></div></div>
-<div class="filters sp"><div class="pills" id="cf">${['All', 'On sale', 'Upcoming', 'Draft', 'Sold out', 'Cancelled', 'Ended'].map(x => `<button type="button" data-f="${x}" class="${x==ADC.f?'on':''}">${x}</button>`).join('')}</div><input class="ai" id="cq" placeholder="Search concerts…" value="${adEsc(ADC.q)}" style="width:290px"></div>
+<div class="filters sp"><div class="pills" id="cf">${['All', 'On sale', 'Draft', 'Sold out', 'Cancelled', 'Finished'].map(x => `<button type="button" data-f="${x}" class="${x==ADC.f?'on':''}">${x}</button>`).join('')}</div><input class="ai" id="cq" placeholder="Search concerts…" value="${adEsc(ADC.q)}" style="width:290px"></div>
 <div class="grid21 st"><div class="ad-card tbl" id="ct">${adcTable()}</div><div class="ad-card edit" id="ce">${adcEdit()}</div></div>`
 }
 
@@ -86,6 +105,7 @@ function adBindConcertTable() {
 function adBindConcertEdit() {
   const d = adcDraft();
   if (!d) return;
+  adcMapPreview(d);
   $('#dis').onclick = async () => {
     await adLoadConcerts();
     ADC.draft = null;
@@ -99,6 +119,9 @@ function adBindConcertEdit() {
     const date = $('#ed-date').value;
     const time = $('#ed-time').value;
     const status = $('#ed-status').value;
+    const feeText = $('#ed-fee').value.trim();
+    const fee = Number(feeText), venueType = $('#ed-vtype').value;
+    if (feeText === '' || !(fee >= 0)) return toast('Service fee must be 0 or more.');
     if (!title || !artist || !venue || !date || !time) return toast('Complete all required concert details.');
     let poster = d.poster || null;
     const file = $('#ed-poster').files[0];
@@ -117,7 +140,8 @@ function adBindConcertEdit() {
         headers: {'Content-Type':'application/json','Authorization':'Bearer '+token},
         body: JSON.stringify({
           ConcertName:title, Artist:artist, Venue:venue,
-          StartTime:`${date} ${time}:00`, Status:status, Poster:poster
+          StartTime:`${date} ${time}:00`, Status:status, Poster:poster,
+          ServiceFee:fee, VenueType:venueType
         })
       });
       const result = await response.json();
@@ -154,7 +178,7 @@ function adbConcerts() {
 //  Create concert  (#/admin/concerts/new)
 const ADN0 = () => ({
   title:'', artist:'', date:'', start:'', venue:'', city:'',
-  tpl:'', cats:[], poster:null
+  tpl:'', fee:'', cats:[], poster:null
 });
 let ADN = ADN0();
 
@@ -187,12 +211,12 @@ function adnCats() {
 }
 
 function adnPreview() {
-  const valid = ADN.cats.flatMap(c=>c.zones.map(z=>({name:z.name||'Unnamed zone',cat:c.name||'Unnamed category',count:(Number(z.rows)||0)*(Number(z.seatsPerRow)||0),color:c.color})));
-  const blocks = valid.map((z,i)=>`<g transform="translate(${25+(i%3)*205},${55+Math.floor(i/3)*88})"><rect width="185" height="66" rx="9" fill="${z.color}" fill-opacity=".16" stroke="${z.color}"/><text x="10" y="22" fill="#fff" font-size="12">${adEsc(z.name).slice(0,22)}</text><text x="10" y="40" fill="#b8c2d8" font-size="10">${adEsc(z.cat).slice(0,20)}</text><text x="10" y="55" fill="#b8c2d8" font-size="9">${z.count ? z.count+' seats' : 'Enter row/seat counts'}</text></g>`).join('');
-  const height = Math.max(150,80+Math.ceil(valid.length/3)*88);
-  return `<div class="mu s" style="margin:8px 0">Layout: ${AD_TPL[ADN.tpl]?.[0] || "Not selected"}</div><svg viewBox="0 0 650 ${height}" role="img" aria-label="Seat map layout preview" style="width:100%;height:auto;background:#0d1324;border-radius:12px"><rect x="265" y="12" width="120" height="25" rx="6" fill="#7553f7"/><text x="325" y="29" text-anchor="middle" fill="white" font-size="11">STAGE</text>${blocks || '<text x="325" y="100" text-anchor="middle" fill="#9aa6bd" font-size="13">Add ticket categories and zones to preview the map</text>'}</svg>`;
+  if (!ADN.tpl) return '<p class="mu s">Choose a venue type to preview the seat map.</p>';
+  const zones = ADN.cats.flatMap((c,i)=>c.zones.map((z,j)=>({id:`${i}:${j}`, name:z.name||'Unnamed zone',
+    sub:((Number(z.rows)||0)*(Number(z.seatsPerRow)||0))+' seats', color:c.color})));
+  return `<div class="mu s" style="margin:8px 0">Layout: ${AD_TPL[ADN.tpl][0]}</div><div style="background:#0d1324;border-radius:12px">${venueMap(AD_TPL[ADN.tpl][0], zones)}</div>`
+    + (zones.length ? '' : '<p class="mu s">Add ticket categories and zones to see them on the map.</p>');
 }
-
 function adpNew() {
   const f=(id,label,type='text',span=2,ph='')=>`<div class="f s${span}"><label for="${id}">${label}</label><input class="ai" id="${id}" type="${type}" placeholder="${ph}"></div>`;
   return `<div class="crumb"><a href="#/admin/concerts">Concerts</a> <span>/ New concert</span></div>
@@ -202,8 +226,9 @@ function adpNew() {
 ${f('nt','Concert title','text',6,'Enter concert title')}${f('na','Artist / performer','text',3,'Enter artist')}
 ${f('nde','Event date','date',3)}${f('ns','Start time','time',3)}
 ${f('nv','Venue name','text',3,'Enter venue')}${f('nc','City','text',3,'Enter city')}
+${f('nfee','Service fee per ticket (VND)','number',3,'0 if none')}
 </div></div>
-<div class="ad-card"><h3>Seat map template</h3><p class="mu s">Choose a visual reference style. It does not pre-create ticket classes, zones, rows or seats.</p>
+<div class="ad-card"><h3>Venue type</h3><p class="mu s">Decides the seat map layout that customers see. Zones fill the map from the stage outwards, in the order you add them.</p>
 <div class="tpls" id="tp">${Object.entries(AD_TPL).map(([k,t])=>`<button type="button" class="tpl" data-t="${k}" aria-pressed="false">${t[2]}<b>${t[0]}</b><small>${t[1]}</small></button>`).join('')}</div></div>
 <div class="ad-card"><h3>Seat map preview</h3><p class="mu s">Preview updates from the categories and zones you enter. This is a layout preview, not an interactive seat picker.</p><div id="map-preview">${adnPreview()}</div></div>
 </div>
@@ -216,7 +241,7 @@ ${f('nv','Venue name','text',3,'Enter venue')}${f('nc','City','text',3,'Enter ci
 
 function adnRead() {
   const v=id=>$('#'+id).value.trim();
-  Object.assign(ADN,{title:v('nt'),artist:v('na'),date:v('nde'),start:v('ns'),venue:v('nv'),city:v('nc')});
+  Object.assign(ADN,{title:v('nt'),artist:v('na'),date:v('nde'),start:v('ns'),venue:v('nv'),city:v('nc'),fee:v('nfee')});
 }
 
 function adnBindCats() {
@@ -236,6 +261,8 @@ function adnRenderCats(){$('#nct').innerHTML=adnCats();$('#tot').textContent=adN
 async function adnSubmit(draft) {
   adnRead();
   if(!ADN.title||!ADN.artist||!ADN.venue||!ADN.city||!ADN.date||!ADN.start) return toast('Complete all event details.');
+  if(!ADN.tpl) return toast('Choose a venue type.');
+  if(ADN.fee===''||!(Number(ADN.fee)>=0)) return toast('Enter the service fee (0 or more).');
   if(!ADN.cats.length) return toast('Add at least one ticket category.');
   for(const c of ADN.cats){
     if(!c.name.trim()||!Number(c.price)||Number(c.price)<=0) return toast('Each category needs a name and positive price.');
@@ -252,7 +279,8 @@ async function adnSubmit(draft) {
     ConcertName:ADN.title, Artist:ADN.artist,
     Venue:ADN.venue+' · '+ADN.city,
     StartTime:`${ADN.date} ${ADN.start}:00`,
-    Status:draft?'Draft':'Upcoming', Poster:ADN.poster||null,
+    Status:draft?'Draft':'OnSale', Poster:ADN.poster||null,
+    ServiceFee:Number(ADN.fee), VenueType:AD_TPL[ADN.tpl][0],
     Classes:ADN.cats.map(c=>({
       ClassName:c.name.trim(), ColorCode:c.color, Price:Number(c.price),
       Zones:c.zones.map(z=>({ZoneName:z.name.trim(),Rows:Number(z.rows),SeatsPerRow:Number(z.seatsPerRow)}))

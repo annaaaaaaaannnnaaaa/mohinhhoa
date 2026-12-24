@@ -3,7 +3,7 @@ async function route() {
   const h = location.hash.slice(2).split('/');
   const r = h[0] || 'home';
   const A = $('#app');
-  const need = ['queue', 'seats', 'checkout', 'success', 'tickets'];
+  const need = ['seats', 'checkout', 'success', 'tickets'];
   if (r == 'logout') {
     LS.removeItem('enc_user');
     LS.removeItem('enc_token');
@@ -17,15 +17,9 @@ async function route() {
     return location.hash = '#/login'
   }
   try {
-    if (r === 'home' || r === 'queue' || r === 'seats' || r === 'tickets') {
-  await loadPublicConcerts();
-}
-
-if (r === 'queue' || r === 'seats') {
-  await loadPublicConcertDetail(h[1]);
-}
-
-    A.innerHTML = await ({home, login, signup, forgot, queue, seats, checkout, success, tickets, help}[r] || home)(h[1], h[2]);
+    if (['home', 'seats', 'checkout', 'success', 'tickets'].includes(r)) await loadPublicConcerts();
+    if (r === 'seats' || r === 'checkout') await loadPublicConcertDetail(h[1]);
+    A.innerHTML = await ({home, login, signup, forgot, seats, checkout, success, tickets, help}[r] || home)(h[1], h[2]);
     window.scrollTo(0, 0);
     bind(r, h[1])
   } catch (e) {
@@ -114,7 +108,6 @@ function bind(r, id) {
       finally { button.disabled=false; }
     };
   }
-  if (r == 'queue') qrun(id);
   if (r == 'seats') stimer();
   if (r == 'checkout') ctimer(id);
   if (r == 'tickets') {
