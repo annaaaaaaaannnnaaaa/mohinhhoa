@@ -48,7 +48,7 @@ function verify(id) {
   newVerifyQuiz();
 
   return hdr('d') + `
-    <div class="wrap" style="max-width:700px">
+    <div class="wrap" style="width:100%;max-width:700px;margin-left:auto;margin-right:auto;box-sizing:border-box">
       <h2>${c.title}</h2>
       <p class="sub">Entry verification</p>
 
@@ -143,3 +143,4 @@ function verifyRun(id) {
     if (e.key === 'Enter') checkAnswer();
   };
 }
+
